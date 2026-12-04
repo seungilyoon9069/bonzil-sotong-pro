@@ -714,8 +714,22 @@ def inspect(path: str | Path) -> dict:
     return inspect_bytes(p.read_bytes())
 
 
+def _guard(fn, *args, **kwargs):
+    """깨진 파일이 서버 오류(500)로 새지 않게 — 모두 HwpError 로 바꾼다."""
+    try:
+        return fn(*args, **kwargs)
+    except HwpError:
+        raise
+    except Exception as exc:  # 구조가 깨진 한글 파일
+        raise HwpError("한글 파일 구조를 읽지 못했습니다. 한글에서 열어 '다른 이름으로 저장'한 뒤 다시 등록해 주세요.") from exc
+
+
 def inspect_bytes(data: bytes) -> dict:
     """양식 바이트를 바로 검사한다(저장 전 확인용)."""
+    return _guard(_inspect_bytes, data)
+
+
+def _inspect_bytes(data: bytes) -> dict:
     if data[:4] == b"PK\x03\x04":
         raise HwpError("한글 2014 이후 .hwpx 말고 한글 .hwp(HWP 5.x) 양식을 등록해 주세요.")
     cfb = _Cfb(data)
@@ -752,6 +766,10 @@ def fill_hwp(template_path: str | Path, out_path: str | Path, values: dict) -> d
     values 키: company, rep, address, phone, period, amount, pay_date, sign_date
     (period/amount 는 화면에서 만든 문자열, sign_date 는 'YYYY-MM-DD')
     """
+    return _guard(_fill_hwp, template_path, out_path, values)
+
+
+def _fill_hwp(template_path: str | Path, out_path: str | Path, values: dict) -> dict:
     tpl = Path(template_path)
     out = Path(out_path)
     if not tpl.is_file():
