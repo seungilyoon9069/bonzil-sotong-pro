@@ -40,9 +40,15 @@ devtest/_zz_source/
 
 def main() -> int:
     dest = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / ".gh-sotong-pro"
-    if dest.exists():
-        shutil.rmtree(dest)
-    dest.mkdir(parents=True)
+    dest.mkdir(parents=True, exist_ok=True)
+    # .git 은 남기고 작업 파일만 새로 깐다(이미 올린 저장소에 이어서 push 할 수 있게).
+    for p in dest.iterdir():
+        if p.name == ".git":
+            continue
+        if p.is_dir():
+            shutil.rmtree(p)
+        else:
+            p.unlink()
     files = collect_files()
     for p in files:
         rel = p.relative_to(ROOT)
