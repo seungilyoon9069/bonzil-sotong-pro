@@ -772,22 +772,29 @@
     </div>
     <div class="fee-pop-grid">
       <label>객단가 (원)<input id="feePopRate" type="number" min="0" step="1000" placeholder="250000"></label>
-      <label>박수 (박)<input id="feePopNights" type="number" min="0" step="1" placeholder="40"></label>
-      <label>현재 수수료 (%)<input id="feePopCur" type="number" min="0" max="40" step="0.1" value="12"></label>
-      <label>제휴 수수료 (%)<input id="feePopDdn" type="number" min="0" max="40" step="0.1" value="3"></label>
+      <label>기준 박수 (박)<input id="feePopNights" type="number" min="0" step="1" placeholder="15"></label>
+      <label>현재 수수료 (%)<input id="feePopCur" type="number" min="0" max="40" step="0.1" value="15"></label>
+      <label>네이버·제휴 (%)<input id="feePopDdn" type="number" min="0" max="40" step="0.1" value="3"></label>
     </div>
-    <label class="check small" style="margin:6px 0 10px"><input type="checkbox" id="feePopVat"> 부가세 포함 (×1.1)</label>
+    <div class="fee-pop-chips" id="feePopChips">
+      <button type="button" data-n="10">10박</button>
+      <button type="button" data-n="15" class="on">15박</button>
+      <button type="button" data-n="20">20박</button>
+      <button type="button" data-n="30">30박</button>
+      <label class="check small" style="margin-left:auto"><input type="checkbox" id="feePopVat"> 부가세</label>
+    </div>
     <div class="fee-pop-result">
-      <div class="fp-sub" id="feePopSub">40박 기준 더 남는 수익</div>
+      <div class="fp-sub" id="feePopSub">15박 기준 더 남는 수익</div>
       <div class="fp-big" id="feePopProfit">0원</div>
       <div class="fp-rows">
-        <div><span>총 매출</span><b id="feePopRevOut">0원</b></div>
-        <div><span>1박당 더 남는 금액</span><b id="feePopPerNight">0원</b></div>
-        <div><span>수수료 (현재 → 제휴)</span><b id="feePopFeeCmp">0 → 0원</b></div>
+        <div><span>1박당 차액</span><b id="feePopPerNight">0원</b></div>
+        <div><span>15박 기준 차액</span><b id="feePop15">0원</b></div>
+        <div><span>30박 기준 차액</span><b id="feePop30">0원</b></div>
       </div>
     </div>
-    <div class="btn-row wrap" style="margin-top:10px">
-      <button type="button" class="primary" id="feePopCopy">문구 복사</button>
+    <div class="fee-pop-script" id="feePopScript"></div>
+    <div class="btn-row wrap" style="margin-top:8px">
+      <button type="button" class="primary" id="feePopCopy">멘트·문구 복사</button>
       <button type="button" class="ghost" id="feePopPng">PNG 저장</button>
       <button type="button" class="ghost" id="feePopFull">상세 ↗</button>
     </div>

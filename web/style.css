@@ -927,6 +927,11 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
 .fee-pop-result .fp-rows{display:flex;flex-direction:column;gap:4px;font-size:12px;border-top:1px solid rgba(255,255,255,.16);padding-top:8px}
 .fee-pop-result .fp-rows>div{display:flex;justify-content:space-between;gap:8px}
 .fee-pop-result .fp-rows span{opacity:.82}
+.fee-pop-chips{display:flex;align-items:center;gap:5px;margin:8px 0 10px}
+.fee-pop-chips button{height:26px;padding:0 9px;border-radius:7px;background:var(--bg-2);color:var(--muted);font-size:12px;font-weight:700}
+.fee-pop-chips button.on{background:var(--navy);color:#fff}
+.fee-pop-script{margin-top:8px;padding:9px 11px;border-radius:10px;background:#f5f8fd;border:1px solid var(--blue-line);
+  font-size:12px;line-height:1.55;color:var(--ink)}
 .drawer-titleline{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .drawer-title{min-width:0}
 .dw-top-actions{display:flex;align-items:center;gap:6px;flex:none}

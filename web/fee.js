@@ -375,49 +375,57 @@
   /* ── 드로어 옆 빠른 수수료 팝업 ────────────────────────── */
   function syncPopFromMain() {
     if ($('#feePopRate')) $('#feePopRate').value = $('#feeRate').value;
-    if ($('#feePopNights')) $('#feePopNights').value = $('#feeNights').value;
-    if ($('#feePopCur')) $('#feePopCur').value = $('#feeCur').value;
-    if ($('#feePopDdn')) $('#feePopDdn').value = $('#feeDdn').value;
+    if ($('#feePopNights')) $('#feePopNights').value = $('#feePopNights').value || '15';
+    if ($('#feePopCur')) $('#feePopCur').value = $('#feePopCur').value || '15';
+    if ($('#feePopDdn')) $('#feePopDdn').value = $('#feeDdn').value || '3';
     if ($('#feePopVat')) $('#feePopVat').checked = $('#feeVat').checked;
+    syncPopChips();
     renderPop();
+  }
+  function syncPopChips() {
+    const curN = String(n($('#feePopNights') ? $('#feePopNights').value : 15));
+    $$('#feePopChips button').forEach(b => b.classList.toggle('on', b.dataset.n === curN));
   }
   function renderPop() {
     const rate = n($('#feePopRate') ? $('#feePopRate').value : $('#feeRate').value);
-    const nights = n($('#feePopNights') ? $('#feePopNights').value : $('#feeNights').value);
+    const nights = n($('#feePopNights') ? $('#feePopNights').value : 15);
     const cur = pct($('#feePopCur') || $('#feeCur'));
     const ddn = pct($('#feePopDdn') || $('#feeDdn'));
     const f = ($('#feePopVat') ? $('#feePopVat').checked : $('#feeVat').checked) ? 1.1 : 1;
-    const rev = rate * nights;
-    const feeCur = rev * cur / 100 * f;
-    const feeDdn = rev * ddn / 100 * f;
-    const profit = feeCur - feeDdn;
-    const perNight = nights > 0 ? profit / nights : 0;
+    const diffRate = (cur - ddn) / 100 * f;
+    const perNight = rate * diffRate;
+    const profit = perNight * nights;
+    const p15 = perNight * 15;
+    const p30 = perNight * 30;
 
     if ($('#feePopSub')) $('#feePopSub').textContent = `${nights || 0}박 기준 더 남는 수익`;
     if ($('#feePopProfit')) $('#feePopProfit').textContent = (profit > 0 ? '+' : '') + won(profit);
-    if ($('#feePopRevOut')) $('#feePopRevOut').textContent = won(rev);
     if ($('#feePopPerNight')) $('#feePopPerNight').textContent = (perNight > 0 ? '+' : '') + won(perNight);
-    if ($('#feePopFeeCmp')) $('#feePopFeeCmp').textContent = `${won(feeCur)} → ${won(feeDdn)}`;
+    if ($('#feePop15')) $('#feePop15').textContent = (p15 > 0 ? '+' : '') + won(p15);
+    if ($('#feePop30')) $('#feePop30').textContent = (p30 > 0 ? '+' : '') + won(p30);
+    if ($('#feePopScript')) {
+      $('#feePopScript').textContent = rate > 0
+        ? `"대표님, 지금 수수료 ${fmtPct(cur)}%에서 네이버 ${fmtPct(ddn)}%로 받으시면 1박당 ${won(perNight)} 차이가 나세요. 한 달 15박이면 ${won(p15)}, 30박이면 ${won(p30)}이 더 남습니다."`
+        : '객단가를 입력하면 통화 멘트가 바로 나옵니다.';
+    }
   }
   function copyPopText() {
+    const script = ($('#feePopScript') && $('#feePopScript').textContent) || '';
     const name = ($('#feeName').value || '').trim() || '대표님 업체';
     const rate = n($('#feePopRate').value);
-    const nights = n($('#feePopNights').value);
     const cur = pct($('#feePopCur'));
     const ddn = pct($('#feePopDdn'));
     const f = $('#feePopVat').checked ? 1.1 : 1;
-    const rev = rate * nights;
-    const feeCur = rev * cur / 100 * f;
-    const feeDdn = rev * ddn / 100 * f;
-    const profit = feeCur - feeDdn;
-    const perNight = nights > 0 ? profit / nights : 0;
+    const perNight = rate * ((cur - ddn) / 100 * f);
     const lines = [
-      `[${name}] ${nights}박 기준 수수료 비교`,
-      `• 객단가 ${won(rate)} × ${nights}박 = 총 ${won(rev)}`,
-      `• 기존(${fmtPct(cur)}%) ${won(feeCur)} → 제휴(${fmtPct(ddn)}%) ${won(feeDdn)}`,
-      `• ${nights}박당 더 남는 수익: +${won(profit)} (1박당 +${won(perNight)})`,
+      `[${name}] 수수료 비교 (${fmtPct(cur)}% → ${fmtPct(ddn)}%)`,
+      `• 객단가 ${won(rate)} 기준 · 1박당 +${won(perNight)} 차이`,
+      `• 월 15박 기준: +${won(perNight * 15)}`,
+      `• 월 30박 기준: +${won(perNight * 30)}`,
+      '',
+      script,
     ];
-    App.copy(lines.join('\n'), '박수 기준 수익 문구를 복사했습니다.');
+    App.copy(lines.join('\n'), '전화 멘트와 비교 문구를 복사했습니다.');
   }
   function positionPop() {
     const pop = $('#feePop'), dw = $('#drawer'), inf = $('#informPanel');
@@ -455,6 +463,13 @@
     App.go('fee');
     if (c) prefill(c);
   };
+  $$('#feePopChips button').forEach(b => b.onclick = () => {
+    if ($('#feePopNights')) $('#feePopNights').value = b.dataset.n;
+    if ($('#feeNights')) $('#feeNights').value = b.dataset.n;
+    syncPopChips();
+    render();
+    renderPop();
+  });
   [
     ['#feePopRate', '#feeRate'],
     ['#feePopNights', '#feeNights'],
@@ -463,7 +478,7 @@
   ].forEach(([pSel, mSel]) => {
     const pEl = $(pSel), mEl = $(mSel);
     if (!pEl || !mEl) return;
-    pEl.addEventListener('input', () => { mEl.value = pEl.value; render(); renderPop(); });
+    pEl.addEventListener('input', () => { mEl.value = pEl.value; syncPopChips(); render(); renderPop(); });
   });
   if ($('#feePopVat')) $('#feePopVat').addEventListener('change', () => {
     $('#feeVat').checked = $('#feePopVat').checked;
