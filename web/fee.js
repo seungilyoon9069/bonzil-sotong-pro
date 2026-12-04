@@ -376,20 +376,48 @@
   function syncPopFromMain() {
     if ($('#feePopRate')) $('#feePopRate').value = $('#feeRate').value;
     if ($('#feePopNights')) $('#feePopNights').value = $('#feeNights').value;
-    if ($('#feePopRev')) $('#feePopRev').value = $('#feeRevenue').value;
     if ($('#feePopCur')) $('#feePopCur').value = $('#feeCur').value;
     if ($('#feePopDdn')) $('#feePopDdn').value = $('#feeDdn').value;
     if ($('#feePopVat')) $('#feePopVat').checked = $('#feeVat').checked;
-    $$('#feePopMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
-    $$('[data-pop-room]').forEach(el => el.classList.toggle('hidden', mode !== 'room'));
-    $$('[data-pop-rev]').forEach(el => el.classList.toggle('hidden', mode !== 'revenue'));
     renderPop();
   }
   function renderPop() {
-    const i = read();
-    if ($('#feePopYear')) $('#feePopYear').textContent = i.sy > 0 ? manWon(i.sy) : '0원';
-    if ($('#feePopMonth')) $('#feePopMonth').textContent = i.sm > 0 ? won(i.sm) : '0원';
-    if ($('#feePopNet')) $('#feePopNet').textContent = `${won(i.rev - i.feeCur)} → ${won(i.rev - i.feeDdn)}`;
+    const rate = n($('#feePopRate') ? $('#feePopRate').value : $('#feeRate').value);
+    const nights = n($('#feePopNights') ? $('#feePopNights').value : $('#feeNights').value);
+    const cur = pct($('#feePopCur') || $('#feeCur'));
+    const ddn = pct($('#feePopDdn') || $('#feeDdn'));
+    const f = ($('#feePopVat') ? $('#feePopVat').checked : $('#feeVat').checked) ? 1.1 : 1;
+    const rev = rate * nights;
+    const feeCur = rev * cur / 100 * f;
+    const feeDdn = rev * ddn / 100 * f;
+    const profit = feeCur - feeDdn;
+    const perNight = nights > 0 ? profit / nights : 0;
+
+    if ($('#feePopSub')) $('#feePopSub').textContent = `${nights || 0}박 기준 더 남는 수익`;
+    if ($('#feePopProfit')) $('#feePopProfit').textContent = (profit > 0 ? '+' : '') + won(profit);
+    if ($('#feePopRevOut')) $('#feePopRevOut').textContent = won(rev);
+    if ($('#feePopPerNight')) $('#feePopPerNight').textContent = (perNight > 0 ? '+' : '') + won(perNight);
+    if ($('#feePopFeeCmp')) $('#feePopFeeCmp').textContent = `${won(feeCur)} → ${won(feeDdn)}`;
+  }
+  function copyPopText() {
+    const name = ($('#feeName').value || '').trim() || '대표님 업체';
+    const rate = n($('#feePopRate').value);
+    const nights = n($('#feePopNights').value);
+    const cur = pct($('#feePopCur'));
+    const ddn = pct($('#feePopDdn'));
+    const f = $('#feePopVat').checked ? 1.1 : 1;
+    const rev = rate * nights;
+    const feeCur = rev * cur / 100 * f;
+    const feeDdn = rev * ddn / 100 * f;
+    const profit = feeCur - feeDdn;
+    const perNight = nights > 0 ? profit / nights : 0;
+    const lines = [
+      `[${name}] ${nights}박 기준 수수료 비교`,
+      `• 객단가 ${won(rate)} × ${nights}박 = 총 ${won(rev)}`,
+      `• 기존(${fmtPct(cur)}%) ${won(feeCur)} → 제휴(${fmtPct(ddn)}%) ${won(feeDdn)}`,
+      `• ${nights}박당 더 남는 수익: +${won(profit)} (1박당 +${won(perNight)})`,
+    ];
+    App.copy(lines.join('\n'), '박수 기준 수익 문구를 복사했습니다.');
   }
   function positionPop() {
     const pop = $('#feePop'), dw = $('#drawer'), inf = $('#informPanel');
@@ -419,7 +447,7 @@
     if (pop) pop.classList.add('hidden');
   }
   if ($('#feePopClose')) $('#feePopClose').onclick = closePop;
-  if ($('#feePopCopy')) $('#feePopCopy').onclick = copyText;
+  if ($('#feePopCopy')) $('#feePopCopy').onclick = copyPopText;
   if ($('#feePopPng')) $('#feePopPng').onclick = savePng;
   if ($('#feePopFull')) $('#feePopFull').onclick = () => {
     const c = state.clients[state.drawerKey] || null;
@@ -427,14 +455,9 @@
     App.go('fee');
     if (c) prefill(c);
   };
-  $$('#feePopMode button').forEach(b => b.onclick = () => {
-    setMode(b.dataset.mode);
-    syncPopFromMain();
-  });
   [
     ['#feePopRate', '#feeRate'],
     ['#feePopNights', '#feeNights'],
-    ['#feePopRev', '#feeRevenue'],
     ['#feePopCur', '#feeCur'],
     ['#feePopDdn', '#feeDdn'],
   ].forEach(([pSel, mSel]) => {

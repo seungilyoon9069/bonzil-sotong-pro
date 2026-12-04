@@ -767,27 +767,23 @@
   <!-- ═══════════════ 드로어 옆 빠른 수수료 계산기 -->
   <div class="fee-pop hidden" id="feePop" role="dialog" aria-label="빠른 수수료 계산기">
     <div class="fee-pop-head">
-      <div><strong>수수료 빠른 계산</strong><span class="muted" id="feePopName"></span></div>
+      <div><strong>수수료 계산기</strong><span class="muted" id="feePopName"></span></div>
       <button type="button" class="icon-btn" id="feePopClose" title="닫기">✕</button>
     </div>
-    <div class="seg small" id="feePopMode">
-      <button type="button" data-mode="room" class="on">객실 (객단가 × 박수)</button>
-      <button type="button" data-mode="revenue">월 매출</button>
-    </div>
     <div class="fee-pop-grid">
-      <label data-pop-room>객단가 (원)<input id="feePopRate" type="number" min="0" step="1000" placeholder="250000"></label>
-      <label data-pop-room>월 판매 박수<input id="feePopNights" type="number" min="0" step="1" placeholder="40"></label>
-      <label data-pop-rev class="hidden span2">월 매출 (원)<input id="feePopRev" type="number" min="0" step="10000" placeholder="10000000"></label>
+      <label>객단가 (원)<input id="feePopRate" type="number" min="0" step="1000" placeholder="250000"></label>
+      <label>박수 (박)<input id="feePopNights" type="number" min="0" step="1" placeholder="40"></label>
       <label>현재 수수료 (%)<input id="feePopCur" type="number" min="0" max="40" step="0.1" value="12"></label>
       <label>제휴 수수료 (%)<input id="feePopDdn" type="number" min="0" max="40" step="0.1" value="3"></label>
     </div>
     <label class="check small" style="margin:6px 0 10px"><input type="checkbox" id="feePopVat"> 부가세 포함 (×1.1)</label>
     <div class="fee-pop-result">
-      <div class="fp-sub">연간 절감 예상액</div>
-      <div class="fp-big" id="feePopYear">0원</div>
+      <div class="fp-sub" id="feePopSub">40박 기준 더 남는 수익</div>
+      <div class="fp-big" id="feePopProfit">0원</div>
       <div class="fp-rows">
-        <div><span>월 절감액</span><b id="feePopMonth">0원</b></div>
-        <div><span>현재 → 제휴 실수령</span><b id="feePopNet">0 → 0원</b></div>
+        <div><span>총 매출</span><b id="feePopRevOut">0원</b></div>
+        <div><span>1박당 더 남는 금액</span><b id="feePopPerNight">0원</b></div>
+        <div><span>수수료 (현재 → 제휴)</span><b id="feePopFeeCmp">0 → 0원</b></div>
       </div>
     </div>
     <div class="btn-row wrap" style="margin-top:10px">
