@@ -23,7 +23,7 @@ ENV_PATH = ROOT / ".env"
 STATE_PATH = DATA / "state.json"
 
 
-def _read_version(default: str = "3.2.5") -> str:
+def _read_version(default: str = "3.2.6") -> str:
     """version.json 한 곳에서 버전을 읽는다(자동 업데이트가 이 파일을 바꾼다)."""
     try:
         data = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))

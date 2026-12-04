@@ -71,6 +71,22 @@ def main() -> int:
         kill(pid)
         time.sleep(1.0)
 
+    # PID가 바뀌었거나 server.json이 어긋난 경우에도 포트 점유 프로세스를 직접 종료한다.
+    if os.name == "nt" and any(port_open(p) for p in alive):
+        try:
+            ps = (
+                "$ports = 3458..3467; "
+                "Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | "
+                "Where-Object { $ports -contains $_.LocalPort } | "
+                "Select-Object -ExpandProperty OwningProcess -Unique | "
+                "ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }"
+            )
+            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                           capture_output=True, timeout=10)
+            time.sleep(1.0)
+        except Exception:
+            pass
+
     left = [p for p in alive if port_open(p)]
     if left:
         print(f"  종료하지 못했습니다. 포트 {left} 를 쓰는 프로그램을 직접 닫아 주세요.")
