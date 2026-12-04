@@ -262,7 +262,7 @@ def main() -> int:
         check(page.evaluate("() => App.zz.ledger.month().some(e=>e.name==='계약서스모크펜션')"), "계약 원장 등록")
 
         # ── 실시간 브리핑
-        page.click('#nav button[data-tab="secretary"]')
+        page.click('#nav button[data-tab="secretary"][data-sub="live"]')
         page.wait_for_timeout(600)
         check(page.locator("#secLive").is_visible(), "브리핑 기본 탭 = 실시간")
         page.wait_for_timeout(400)
