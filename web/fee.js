@@ -356,9 +356,25 @@
     setMode('room'); render();
   };
 
+  function syncBackBar() {
+    const btn = $('#feeBackBtn'), hint = $('#feeBackHint');
+    if (!btn) return;
+    const rc = state.returnClient;
+    if (rc && rc.key && state.clients[rc.key]) {
+      btn.textContent = `← ${rc.name || '보던 업체'} 카드로 돌아가기`;
+      btn.className = 'primary';
+      if (hint) hint.textContent = '누르면 홈으로 이동해 이 업체 카드를 바로 다시 엽니다';
+    } else {
+      btn.textContent = '← 홈으로';
+      btn.className = 'ghost';
+      if (hint) hint.textContent = '';
+    }
+  }
+  if ($('#feeBackBtn')) $('#feeBackBtn').onclick = () => App.backToClient();
+
   App.register('fee', {
-    render() { loadSettings(); setMode(mode); },
-    refresh: render,
-    prefill,
+    render() { syncBackBar(); loadSettings(); setMode(mode); },
+    refresh() { syncBackBar(); render(); },
+    prefill(c) { syncBackBar(); prefill(c); },
   });
 })();

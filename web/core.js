@@ -73,8 +73,18 @@
 
   App.go = function (tab) {
     const pages = ['home', 'calendar', 'secretary', 'diagnosis', 'send', 'fee', 'contract'];
-    if (App.state.drawerKey) App.closeDrawer();
     if (!pages.includes(tab)) tab = 'home';
+    if (App.state.drawerKey) {
+      if (tab !== 'home') {
+        const cur = App.state.clients[App.state.drawerKey];
+        App.state.returnClient = { key: App.state.drawerKey, name: (cur && cur.name) || '' };
+      } else {
+        App.state.returnClient = null;
+      }
+      App.closeDrawer();
+    } else if (tab === 'home') {
+      App.state.returnClient = null;
+    }
     App.state.tab = tab;
     pages.forEach(p => {
       const el = $('#page-' + p);
@@ -84,6 +94,15 @@
     const page = App.state.pages[tab];
     if (page && page.render) { try { page.render(); } catch (e) { console.error(e); } }
     try { history.replaceState(null, '', '#' + tab); } catch (e) { }
+  };
+
+  App.backToClient = function () {
+    const rc = App.state.returnClient;
+    App.state.returnClient = null;
+    App.go('home');
+    if (rc && rc.key && App.state.clients[rc.key]) {
+      App.openDrawer(App.state.clients[rc.key], null);
+    }
   };
 
   /* ── 메모 파싱 ───────────────────────────────────────────── */
