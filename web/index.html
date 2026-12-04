@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>소통달력 PRO · 본질을 더하다</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="홈으로">
+      <span class="brand-mark">본질</span>
+      <span class="brand-text">
+        <span class="brand-name">소통달력 <b>PRO</b></span>
+        <span class="brand-sub">본질을 더하다 · 영업 통합 데스크</span>
+      </span>
+    </div>
+
+    <nav class="nav" id="nav" aria-label="주요 화면">
+      <button type="button" data-tab="home" class="on">홈</button>
+      <button type="button" data-tab="calendar">달력</button>
+      <button type="button" data-tab="secretary" data-sub="reply">짱구비서</button>
+      <button type="button" data-tab="secretary" data-sub="live">영업 브리핑</button>
+      <button type="button" data-tab="diagnosis">진단 리포트</button>
+      <button type="button" data-tab="send">발송 센터</button>
+      <button type="button" data-tab="fee">수수료 리포트</button>
+      <button type="button" data-tab="contract">계약서</button>
+    </nav>
+
+    <div class="top-right">
+      <button type="button" class="top-cta" id="headerNewClient" title="신규 업체 등록 (원본 메모에 바로 추가)">＋ 신규 업체 등록</button>
+      <button type="button" class="top-toggle" id="zzHide" title="짱구 캐릭터 숨기기 / 보이기" aria-pressed="false">
+        <span class="zz-dot"></span><span class="zz-label">캐릭터 숨기기</span>
+      </button>
+      <button type="button" class="top-toggle" id="notifyToggle" title="재통·할 일 알림 (브라우저 알림)" aria-pressed="false">
+        <span class="bell">🔔</span><span class="nt-label">알림 켜기</span>
+      </button>
+      <button type="button" class="icon-btn" id="btnSearch" title="업체 검색 ( / )" aria-label="업체 검색">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.2 4.2"/></svg>
+      </button>
+      <button type="button" class="chip" id="memoChip" title="원본 메모 연결">
+        <span class="dot"></span><span class="chip-label">메모 연결</span>
+      </button>
+      <button type="button" class="icon-btn" id="btnSettings" title="설정" aria-label="설정">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.16.6.68 1 1.3 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="main">
+
+    <!-- ═══════════════════════════════ 홈 -->
+    <section class="page" id="page-home">
+      <div class="work-grid" id="workGrid">
+
+        <aside class="card inform-panel" id="informPanel" aria-label="통화 인폼">
+          <div class="inform-head">
+            <div class="inform-title"><b>통화 인폼</b><span>통화 중에 보는 멘트</span></div>
+            <button type="button" class="ghost small" id="informToggle" aria-expanded="true" aria-controls="informText">인폼 접기</button>
+          </div>
+          <textarea id="informText" spellcheck="false" placeholder="한글에서 인폼을 복사해 붙여넣으세요. 이 PC에 자동 저장됩니다."></textarea>
+          <div class="inform-foot">
+            <span id="informStatus" class="muted">이 PC에 자동 저장</span>
+          </div>
+        </aside>
+
+        <div class="home-main">
+          <button type="button" class="inform-open hidden" id="informOpen">◀ 통화 인폼 열기</button>
+
+          <div class="kpis" id="kpis">
+            <button type="button" class="kpi" data-filter="today">
+              <span class="kpi-k">오늘 발표</span>
+              <span class="kpi-v" id="kpiToday">0</span>
+              <span class="kpi-s" id="kpiTodaySub">오늘 전화할 업체</span>
+            </button>
+            <button type="button" class="kpi" data-filter="late">
+              <span class="kpi-k">밀린 발표</span>
+              <span class="kpi-v" id="kpiLate">0</span>
+              <span class="kpi-s" id="kpiLateSub">7일 이내 · 7일 초과</span>
+            </button>
+            <button type="button" class="kpi gold" data-filter="decision">
+              <span class="kpi-k">★ 결정업체</span>
+              <span class="kpi-v" id="kpiDecision">0</span>
+              <span class="kpi-s">계약·진행 확정</span>
+            </button>
+            <button type="button" class="kpi green" data-filter="signal">
+              <span class="kpi-k">추천 · 주요업체</span>
+              <span class="kpi-v" id="kpiSignal">0</span>
+              <span class="kpi-s">메모에 의사가 보이는 곳</span>
+            </button>
+          </div>
+
+          <section class="card chips-card" id="chipsCard">
+            <div class="chips-line">
+              <div class="chips-title">오늘 신규 등록 업체 · <b id="newChipsCount">0</b>곳</div>
+              <div class="chips" id="newChips"><span class="chips-empty">오늘 등록된 업체가 없습니다.</span></div>
+              <button type="button" class="ghost small" id="newChipsMore" hidden>전체 보기</button>
+            </div>
+            <div class="chips-line">
+              <div class="chips-title">오늘 발표 · <b id="annChipsCount">0</b>곳</div>
+              <div class="chips" id="annChips"><span class="chips-empty">오늘 발표가 없습니다.</span></div>
+              <button type="button" class="ghost small" id="annChipsMore" hidden>순서대로 보기</button>
+            </div>
+          </section>
+
+          <section class="card queue-card">
+            <div class="queue-head">
+              <div class="queue-title">
+                <h2 id="queueTitle">오늘 전화</h2>
+                <span class="muted" id="queueHint">오늘 발표 +3영업일 · 재통 예약</span>
+              </div>
+              <div class="queue-tools">
+                <label class="search">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.2 4.2"/></svg>
+                  <input id="searchInput" type="search" placeholder="업체명 · 주소 · 번호 검색" autocomplete="off" aria-label="업체 검색">
+                </label>
+                <select id="regionFilter" aria-label="지역 필터"><option value="">전체 지역</option></select>
+                <label class="switch"><input type="checkbox" id="onlyUndone"><span>미완료만</span></label>
+                <button type="button" class="ghost small" id="btnNewClient">＋ 신규 업체</button>
+              </div>
+            </div>
+
+            <div class="subfilters" id="lateFilters" hidden>
+              <button type="button" data-sub="week7" class="on">7일 이내</button>
+              <button type="button" data-sub="over7">7일 초과</button>
+              <button type="button" data-sub="followup">미연결 · 재통화</button>
+            </div>
+
+            <div class="goal-line">
+              <div class="goal-text"><b id="goalNow">0</b><span id="goalTotal">/ 60건</span> <em>오늘 통화 기록</em></div>
+              <div class="goal-bar"><i id="goalBar" style="width:0%"></i></div>
+              <div class="goal-pct" id="goalPct">0%</div>
+            </div>
+
+            <div class="queue-list" id="queueList" role="list">
+              <div class="empty">메모를 연결하면 오늘 전화할 업체가 여기에 모입니다.</div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="side-col">
+          <section class="card zz-card" id="zzCard">
+            <div class="zz-head">
+              <div><h3>짱구</h3><span class="muted" id="zzLevel">Lv.0 · 기본 짱구</span></div>
+              <div class="zz-head-tools">
+                <button type="button" class="ghost small" id="zzOpen" title="짱구비서 · 카톡 답변 작성 열기">비서 열기</button>
+                <button type="button" class="zz-hide" id="zzHideMini" title="캐릭터 숨기기">숨기기</button>
+              </div>
+            </div>
+            <div class="zz-only-progress">
+              <div class="zz-bubble" id="zzBubble">이번 달 계약 0건</div>
+              <div class="zz-progress"><i id="zzBar"></i></div>
+              <div class="zz-meta"><span>환산 <b id="zzUnits">0</b> / 12</span><span><b id="zzAmount">0</b>원</span></div>
+            </div>
+            <div class="zz-actions">
+              <select id="zzPreview" aria-label="단계 미리보기"><option value="">단계 미리보기</option></select>
+              <button type="button" class="ghost small" id="zzTest">레벨업 테스트</button>
+            </div>
+            <details class="zz-contracts">
+              <summary>계약 등록 · 이번 달 <b id="zzCount">0</b>건</summary>
+              <div class="zz-form">
+                <input id="zzName" list="firmNames" placeholder="업체명" autocomplete="off">
+                <select id="zzMonths"><option value="3">3개월</option><option value="6" selected>6개월</option><option value="12">12개월</option></select>
+                <button type="button" class="primary small" id="zzAdd">+ 계약</button>
+              </div>
+              <div id="zzList" class="zz-list"></div>
+              <p class="fine">계약금 60만원 · 3개월 0.5 / 6개월 1 / 12개월 1.5 로 환산합니다. (기존 소통달력과 같은 기준)</p>
+            </details>
+            <p class="zz-note">짱구는 화면 아래를 걸어 다닙니다. 짱구를 누르면 카톡 답변기가 열립니다.</p>
+          </section>
+
+          <section class="card pulse-card">
+            <div class="card-head"><h3>오늘의 흐름</h3><span class="muted" id="pulseDate"></span></div>
+            <div class="seg tiny" id="goalMode">
+              <button type="button" data-goal="call" class="on">오늘 통화 목표</button>
+              <button type="button" data-goal="sales">월 매출 목표</button>
+            </div>
+            <div id="goalCallView">
+              <div class="ring-wrap">
+                <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+                  <circle cx="60" cy="60" r="52" class="ring-bg"></circle>
+                  <circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg" stroke-dasharray="326.7" stroke-dashoffset="326.7"></circle>
+                </svg>
+                <div class="ring-center"><b id="ringPct">0%</b><span>통화 목표</span></div>
+              </div>
+              <div class="pulse-stats">
+                <div><b id="pulseCalls">0</b><span>오늘 기록</span></div>
+                <div><b id="pulseAnn">0</b><span>오늘 발표</span></div>
+                <div><b id="pulseNew">0</b><span>신규 등록</span></div>
+                <div><b id="pulseAbsent">0</b><span>부재</span></div>
+              </div>
+            </div>
+            <div id="goalSalesView" class="hidden sales-view">
+              <div class="sales-top"><b id="salesActual">0원</b><span id="salesTargetText">/ 0원</span></div>
+              <div class="sales-bar"><i id="salesBar"></i></div>
+              <div class="sales-row">
+                <label>월 목표 (만원)<input id="salesTarget" type="number" min="0" step="100" value="1000"></label>
+                <span id="salesPct">0%</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="card next-card">
+            <div class="card-head"><h3>재통 타임라인</h3><span class="muted">오늘</span></div>
+            <div id="timeline" class="timeline"><div class="empty small">오늘 예약된 재통이 없습니다.</div></div>
+          </section>
+
+          <section class="card quick-card">
+            <div class="card-head"><h3>바로가기</h3></div>
+            <div class="quick-grid">
+              <button type="button" data-go="secretary" class="quick"><b>짱구비서</b><span>실시간 지역 브리핑</span></button>
+              <button type="button" data-go="diagnosis" class="quick"><b>진단 리포트</b><span>7쪽 PDF · 이미지</span></button>
+              <button type="button" data-go="send" class="quick"><b>카톡 발송</b><span>자료 · 보고서</span></button>
+              <button type="button" data-go="fee" class="quick"><b>수수료 계산</b><span>절감 리포트</span></button>
+              <button type="button" data-go="contract" class="quick"><b>계약서 작성</b><span>HWP · PNG · 인쇄</span></button>
+              <button type="button" class="quick" id="quickZz"><b>짱구 비서</b><span>카톡 답변 초안</span></button>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════ 달력 -->
+    <section class="page hidden" id="page-calendar">
+      <div class="cal-layout">
+        <section class="card cal-card">
+          <div class="cal-head">
+            <div class="cal-nav">
+              <button type="button" class="icon-btn" id="calPrev" aria-label="지난달">‹</button>
+              <h2 id="calTitle">2026년 12월</h2>
+              <button type="button" class="icon-btn" id="calNext" aria-label="다음달">›</button>
+              <button type="button" class="ghost" id="calToday">오늘</button>
+            </div>
+            <div class="cal-actions">
+              <button type="button" class="ghost" id="icsMonth">이달 .ics</button>
+              <button type="button" class="ghost" id="icsAll">전체 .ics</button>
+            </div>
+          </div>
+          <div class="cal-legend"><span class="lg ann">발표</span><span class="lg call">전화</span><span class="lg cb">재통</span><span class="lg dec">★</span></div>
+          <div class="cal-grid" id="calGrid"></div>
+        </section>
+        <aside class="card day-card">
+          <div class="card-head"><h3 id="dayTitle">날짜를 고르세요</h3><span class="muted" id="daySummary"></span></div>
+          <div id="dayList" class="day-list"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════ 짱구비서 -->
+    <section class="page hidden" id="page-secretary">
+      <div class="seg big" id="secTabs">
+        <button type="button" data-sec="live" class="on">펜션 영업 브리핑</button>
+        <button type="button" data-sec="brief">주제별 브리핑</button>
+        <button type="button" data-sec="reply">카톡 답장 초안</button>
+      </div>
+
+      <!-- 실시간 지역 브리핑 -->
+      <div id="secLive" class="sec-pane">
+        <div class="live-top">
+          <div class="live-title">
+            <h2>펜션 영업 브리핑</h2>
+            <span class="muted" id="liveDate"></span>
+          </div>
+          <div class="live-top-actions">
+            <button type="button" class="primary" id="liveRefresh">실시간으로 가져오기</button>
+            <button type="button" class="ghost" id="liveReload">캐시로 다시 보기</button>
+            <span class="muted" id="liveStatus">—</span>
+          </div>
+        </div>
+
+        <section class="card region-pick" id="livePickBar" aria-label="브리핑 지역 선택">
+          <div class="rp-head">
+            <b>지역 선택</b>
+            <span class="muted">고른 지역으로 브리핑을 만듭니다. 메모에 있는 업체 수가 숫자로 보입니다.</span>
+          </div>
+          <div class="rp-row" id="livePresets"></div>
+          <div class="rp-row" id="liveMemoRow"><span class="rp-k">메모 지역</span><div id="liveMemoChips" class="rp-row" style="margin:0;gap:5px;flex:1"></div></div>
+          <div class="rp-custom">
+            <input id="liveRegionInput" placeholder="지역 직접 입력 (예: 홍천, 제주 애월, 가평)" autocomplete="off" list="liveRegionList">
+            <datalist id="liveRegionList"></datalist>
+            <button type="button" class="ghost" id="liveRegionAdd">지역 추가</button>
+            <button type="button" class="ghost" id="liveMemoPick">메모 지역 자동 선택</button>
+            <button type="button" class="primary" id="liveFetch">실시간으로 가져오기</button>
+          </div>
+          <div class="rp-note" id="livePickNote">지역을 하나도 고르지 않으면 메모에서 업체가 많은 지역 순으로 자동 선택합니다.</div>
+        </section>
+        <div class="live-headline" id="liveHeadline">위 [지역 선택]에서 지역을 고르고 <b>실시간으로 가져오기</b>를 누르면 날씨·행사·뉴스를 모아 브리핑을 만듭니다.</div>
+
+        <div class="live-grid">
+          <div class="live-left">
+            <section class="card live-card">
+              <div class="card-head"><h3>업계 소식</h3><span class="muted">숙박·여행·캠핑 · 최근 7일</span></div>
+              <ul class="live-list" id="liveIndustry"><li class="empty small">아직 가져오지 않았습니다.</li></ul>
+            </section>
+
+            <section class="card live-card">
+              <div class="card-head"><h3>수요가 몰릴 만한 날</h3><span class="muted" id="liveDemandRegion">지역 기준</span></div>
+              <ul class="live-list" id="liveDemand"><li class="empty small">지역을 고르세요.</li></ul>
+            </section>
+
+            <section class="card live-card">
+              <div class="card-head"><h3>업체에 보낼 카톡</h3><span class="muted" id="liveMsgMeta"></span></div>
+              <div class="live-msg-tools">
+                <select id="liveFirm" aria-label="보낼 업체"></select>
+                <button type="button" class="primary small" id="liveMsgCopy">문구 복사</button>
+                <button type="button" class="ghost small" id="liveNameCopy">카톡 이름 복사</button>
+              </div>
+              <textarea id="liveMsg" rows="14" class="live-msg" placeholder="지역과 업체를 고르면 보낼 문구가 나옵니다."></textarea>
+              <div class="live-src" id="liveMsgSrc"></div>
+            </section>
+          </div>
+
+          <aside class="live-right">
+            <section class="card live-card send-list-card">
+              <div class="card-head"><h3>지역별 발송 목록</h3><span class="muted" id="liveCountsShort"></span></div>
+              <div class="send-regions" id="liveRegionsChips"></div>
+              <div class="send-filter">
+                <label>조회 지역<select id="liveRegionSelect"><option value="">전체</option></select></label>
+                <label class="check"><input type="checkbox" id="liveAllFirms"><span>6개월 이전·기록 없는 업체도 보기</span></label>
+              </div>
+              <div class="send-counts" id="liveCounts">지역 일치 0곳 · 최근 6개월 0곳 · 이전 기록 또는 기록 없음 0곳 · 발송 대기 0곳 · 완료 0곳</div>
+              <div class="send-list" id="liveFirmList"><div class="empty small">메모를 연결하면 지역별 업체가 나옵니다.</div></div>
+            </section>
+          </aside>
+        </div>
+      </div>
+
+      <div id="secBrief" class="sec-pane">
+        <div class="sec-grid">
+          <section class="card form-card">
+            <div class="card-head"><h3>브리핑 만들기</h3><span class="muted">정보형 · 대표님이 바로 읽는 글</span></div>
+            <div class="form-grid">
+              <label>지역<input id="brRegion" placeholder="예: 홍천"></label>
+              <label>업체명 <span class="opt">선택</span><span class="input-row"><input id="brName" placeholder="비우면 지역만으로" list="firmNames"><button type="button" class="ghost small" id="brFill" title="메모의 주소·객단가로 채우기">메모에서</button></span><datalist id="firmNames"></datalist></label>
+              <label>업종<select id="brCategory"><option>펜션</option><option>풀빌라</option><option>캠핑장</option><option>글램핑</option><option>한옥스테이</option></select></label>
+              <label>객단가 (만원)<input id="brRate" type="number" min="0" step="1" placeholder="예: 25"></label>
+              <label class="span2">주제<select id="brTopic">
+                <option value="auto">자동 (주차별 순환)</option>
+                <option value="fee">예약 수수료 구조</option>
+                <option value="place">네이버 플레이스 세팅</option>
+                <option value="geo">AI 검색(GEO) 노출</option>
+                <option value="visual">사진과 첫인상</option>
+                <option value="trust">리뷰와 신뢰</option>
+                <option value="booking">문의에서 예약까지</option>
+              </select></label>
+            </div>
+            <div class="btn-row wrap">
+              <button type="button" class="primary" id="brBuild">기본 엔진으로 만들기</button>
+              <button type="button" class="accent" id="brAi">Gemini로 다듬기</button>
+              <button type="button" class="ghost" id="brPrompt">프롬프트 복사 (0원)</button>
+              <span class="muted" id="brKeyState"></span>
+            </div>
+            <div class="paste-box">
+              <label>AI 결과 붙여넣기 <span class="opt">복붙 모드</span>
+                <textarea id="brPaste" rows="4" placeholder="Claude·ChatGPT가 준 JSON 또는 완성된 문안을 붙여넣으세요."></textarea>
+              </label>
+              <button type="button" class="ghost" id="brUsePaste">이 결과 사용</button>
+            </div>
+            <div class="expert-note">
+              <b>기준</b>
+              <p>랜드 피시킨(클릭 이전 언급) · 릴리 레이(AI 답변 실측) · 닐 파텔(예약까지의 순서) · 박세용(검색 의도) · 본질 기준(‘숙소’ 대신 ‘펜션’, 개인 번호 비노출)</p>
+            </div>
+          </section>
+
+          <section class="card out-card">
+            <div class="card-head"><h3>브리핑 결과</h3><span class="muted" id="brMeta">아직 없음</span></div>
+            <div class="brief-headline" id="brHeadline">왼쪽에서 조건을 정하고 <b>기본 엔진으로 만들기</b>를 누르세요.</div>
+            <textarea id="brOut" class="out-text" rows="18" placeholder="카톡에 그대로 붙여넣을 문안이 여기에 나옵니다."></textarea>
+            <div class="btn-row wrap">
+              <button type="button" class="primary" id="brCopy">카톡 문구 복사</button>
+              <button type="button" class="ghost" id="brSave">보관함에 저장</button>
+              <button type="button" class="ghost" id="brSendFirm">선택 업체로 보내기 준비</button>
+              <span class="muted" id="brChars">0자</span>
+            </div>
+            <div id="brWarn" class="warnbox hidden"></div>
+            <details class="srcbox" id="brSources"><summary>근거 · 사실 확인</summary><div id="brSourceList"></div></details>
+            <div class="recent-briefs" id="brRecent"></div>
+          </section>
+        </div>
+      </div>
+
+      <div id="secReply" class="sec-pane hidden">
+        <div class="sec-grid">
+          <section class="card form-card">
+            <div class="card-head"><h3>받은 카톡 · 부탁</h3><span class="muted">짱구비서 답장 매뉴얼 사용</span></div>
+            <label class="stack">받은 카톡<textarea id="rpReceived" rows="7" placeholder="대표님이 보낸 카톡을 붙여넣으세요. 내 문장만 다듬을 때는 비워도 됩니다."></textarea></label>
+            <label class="stack">짱구에게 부탁하기<textarea id="rpRequest" rows="3" placeholder="예: 내일 오후 통화 가능하신지 짧게 물어봐 줘"></textarea></label>
+            <div class="btn-row wrap">
+              <button type="button" class="accent" id="rpAi">답장 초안 만들기</button>
+              <button type="button" class="ghost" id="rpPrompt">프롬프트 복사 (0원)</button>
+              <button type="button" class="ghost" id="rpPasteUse">붙여넣은 초안 사용</button>
+              <span class="muted" id="rpKeyState"></span>
+            </div>
+            <label class="stack">AI 결과 붙여넣기<textarea id="rpPaste" rows="4" placeholder="Claude·ChatGPT 답변을 붙여넣으면 서명을 자동으로 붙입니다."></textarea></label>
+            <p class="fine">서명 <b>(주)본질을 더하다</b>는 자동으로 붙습니다. ‘확인 질문’으로 시작하면 붙이지 않습니다.</p>
+          </section>
+          <section class="card out-card">
+            <div class="card-head"><h3>답장 초안</h3><span class="muted" id="rpMeta">아직 없음</span></div>
+            <textarea id="rpOut" class="out-text" rows="18" placeholder="답장 초안이 여기에 나옵니다."></textarea>
+            <div class="btn-row"><button type="button" class="primary" id="rpCopy">답장 복사</button><span class="muted" id="rpChars">0자</span></div>
+            <div id="rpWarn" class="warnbox hidden"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════ 진단 리포트 -->
+    <section class="page hidden" id="page-diagnosis">
+      <div class="diag-top">
+        <div class="diag-intro">
+          <h2>링크 하나로, 7쪽 진단 리포트</h2>
+          <p>플레이스 주소를 넣으면 공개 정보·경쟁사·지도 상태를 모으고, 전문가 기준으로 진단해 PDF와 카톡용 이미지 7장을 만듭니다.</p>
+          <div class="flowline"><span><b>1</b> 자동 수집</span><i></i><span><b>2</b> AI 진단</span><i></i><span><b>3</b> PDF · 이미지</span></div>
+        </div>
+        <div class="diag-chips">
+          <span class="chip" id="diagChipBrowser">브라우저 확인 중</span>
+          <span class="chip" id="diagChipGemini">Gemini</span>
+          <button type="button" class="ghost" id="diagRecentBtn">최근 리포트</button>
+        </div>
+      </div>
+
+      <div class="diag-grid">
+        <section class="card step-card" id="diagStep1">
+          <div class="step-head"><span class="num">1</span><div><h3>자동 수집 <small>0원</small></h3><p>로그인 없이 볼 수 있는 공개 정보만 모읍니다. 1~2분.</p></div></div>
+          <form id="diagForm" class="form-grid">
+            <label>업체명 <span class="opt">선택</span><input id="dgName" placeholder="비우면 플레이스 상호" autocomplete="off"></label>
+            <label>지역 + 핵심 키워드 <span class="opt">선택</span><input id="dgKeyword" placeholder="비우면 자동 (예: 홍천 펜션)" autocomplete="off"></label>
+            <label class="span2">네이버 플레이스 주소 <span class="req">필수</span><input id="dgPlace" placeholder="https://naver.me/... 또는 place.naver.com/..." autocomplete="off"></label>
+            <label class="span2">공식 홈페이지 <span class="opt">선택 · 자체 사이트만</span><input id="dgHome" placeholder="https://... (인스타·블로그 주소는 넣지 마세요)" autocomplete="off"></label>
+            <div class="btn-row span2">
+              <button type="submit" class="primary" id="dgCollect">자동 수집 시작</button>
+              <button type="button" class="ghost" id="dgDemo">샘플 리포트 먼저 보기</button>
+            </div>
+          </form>
+          <p class="fine">플레이스 앱에서 <b>공유 → 링크 복사</b> 한 주소를 그대로 붙여넣으면 됩니다.</p>
+        </section>
+
+        <section class="card log-card hidden" id="diagLogCard">
+          <div class="log-head"><span class="spinner" id="diagSpinner"></span><b id="diagLogTitle">작업 중</b><span class="muted" id="diagLogState"></span></div>
+          <pre id="diagLog"></pre>
+        </section>
+      </div>
+
+      <section class="card hidden" id="diagSummary">
+        <div class="step-head"><span class="num done">✓</span><div><h3>수집 결과</h3><p id="dgSumName">—</p></div></div>
+        <div class="stats" id="dgStats"></div>
+      </section>
+
+      <section class="card hidden" id="diagStep2">
+        <div class="step-head"><span class="num">2</span><div><h3>AI 진단</h3><p>세 방법 중 하나만 쓰면 됩니다. A는 결제 없이 0원입니다.</p></div></div>
+        <div class="geo-panel">
+          <div class="geo-head"><div><b>AI 검색 실측</b> <span class="opt">선택</span></div><span class="muted">챗GPT·제미나이·퍼플렉시티에서 직접 확인한 값을 넣으면 5쪽에 그대로 들어갑니다.</span></div>
+          <div class="form-grid">
+            <label>지역+업종 질의<input id="dgGeoLocal" placeholder="예: 홍천 독채펜션 추천"></label>
+            <label>업체명 질의<input id="dgGeoBrand" placeholder="예: 라메르펜션 어떤 곳이야?"></label>
+          </div>
+          <table class="geo-table"><thead><tr><th>엔진</th><th>지역+업종</th><th>업체명</th><th>비고</th></tr></thead>
+            <tbody>
+              <tr data-engine="chatgpt"><td><b>ChatGPT</b></td><td><select data-slot="local"><option>미측정</option><option>언급</option><option>미언급</option></select></td><td><select data-slot="brand"><option>미측정</option><option>언급</option><option>미언급</option></select></td><td><input data-slot="note" placeholder="chatgpt.com에서 직접 확인"></td></tr>
+              <tr data-engine="gemini"><td><b>Gemini</b></td><td><select data-slot="local"><option>미측정</option><option>언급</option><option>미언급</option></select></td><td><select data-slot="brand"><option>미측정</option><option>언급</option><option>미언급</option></select></td><td><input data-slot="note" placeholder="gemini.google.com에서 확인"></td></tr>
+              <tr data-engine="perplexity"><td><b>Perplexity</b></td><td><select data-slot="local"><option>미측정</option><option>언급</option><option>미언급</option></select></td><td><select data-slot="brand"><option>미측정</option><option>언급</option><option>미언급</option></select></td><td><input data-slot="note" placeholder="perplexity.ai에서 확인"></td></tr>
+            </tbody></table>
+          <div class="btn-row wrap"><button type="button" class="ghost" id="dgGeoSave">실측값 저장</button><button type="button" class="ghost" id="dgGeoGemini">Gemini로 자동 확인</button><span class="muted" id="dgGeoMsg"></span></div>
+        </div>
+
+        <div class="seg" id="diagModes">
+          <button type="button" data-mode="paste" class="on">A · 복붙 (0원)</button>
+          <button type="button" data-mode="gemini">B · Gemini 무료</button>
+          <button type="button" data-mode="claude">C · Claude API</button>
+        </div>
+
+        <div class="pane" id="panePaste">
+          <div class="guide">
+            <b>Claude Pro·ChatGPT 웹에 붙여넣는 방법</b>
+            <ol><li><b>프롬프트 복사</b>를 누릅니다.</li><li>Claude 또는 ChatGPT 새 대화에 붙여넣고 보냅니다.</li><li>나온 답변(JSON)을 통째로 복사해 아래에 붙여넣습니다.</li><li><b>이 결과로 진단 확정</b>을 누릅니다.</li></ol>
+          </div>
+          <div class="btn-row"><button type="button" class="primary" id="dgCopyPrompt">프롬프트 복사</button><button type="button" class="ghost" id="dgShowPrompt">프롬프트 보기</button><span class="muted" id="dgPromptLen"></span></div>
+          <textarea id="dgPromptBox" class="mono hidden" rows="8" readonly></textarea>
+          <label class="stack">AI가 준 JSON 붙여넣기<textarea id="dgPasteBox" class="mono" rows="8" placeholder='{ "score": { "total": 46, ... } }'></textarea></label>
+          <div class="btn-row"><button type="button" class="primary" id="dgPasteRun">이 결과로 진단 확정</button><span class="muted" id="dgPasteHint"></span></div>
+        </div>
+        <div class="pane hidden" id="paneGemini">
+          <div class="guide"><b>Gemini 무료 API</b> — 카드 등록 없이 무료 등급으로 1클릭 진단합니다. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">키 발급 열기</a></div>
+          <div class="keyline" id="dgGeminiKeyLine">키 상태 확인 중…</div>
+          <div class="btn-row"><button type="button" class="primary" id="dgGeminiRun">Gemini로 진단 실행</button><span class="muted">1~3분 걸립니다.</span></div>
+        </div>
+        <div class="pane hidden" id="paneClaude">
+          <div class="guide"><b>Claude API</b> — 크레딧이 있으면 가장 안정적입니다. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">키 관리 열기</a></div>
+          <div class="keyline" id="dgClaudeKeyLine">키 상태 확인 중…</div>
+          <div class="btn-row"><button type="button" class="primary" id="dgClaudeRun">Claude로 진단 실행</button><span class="muted" id="dgClaudeModel"></span></div>
+        </div>
+      </section>
+
+      <section class="card hidden" id="diagStep3">
+        <div class="step-head"><span class="num">3</span><div><h3>PDF · 카톡용 이미지</h3><p id="dgResultName">—</p></div></div>
+        <div class="btn-row wrap">
+          <button type="button" class="primary" id="dgOpenPdf">PDF 열기</button>
+          <button type="button" class="primary alt" id="dgOpenImages">카톡용 이미지 폴더 열기</button>
+          <button type="button" class="ghost" id="dgOpenFolder">출력 폴더</button>
+          <button type="button" class="ghost" id="dgSendReport">이 폴더로 카톡 발송</button>
+        </div>
+        <div class="thumbs" id="dgThumbs"></div>
+        <div class="warnbox hidden" id="dgWarnBox"></div>
+      </section>
+
+      <section class="card hidden" id="diagRecentCard">
+        <div class="card-head"><h3>최근 뽑은 리포트</h3><span class="muted">output 폴더 기준</span></div>
+        <div id="diagRecentList" class="recent-reports"></div>
+      </section>
+    </section>
+
+    <!-- ═══════════════════════════════ 발송 센터 -->
+    <section class="page hidden" id="page-send">
+      <div class="studio-row" id="studioRow"></div>
+
+      <div class="send-grid">
+        <section class="card">
+          <div class="card-head"><h3>보고서 · 자료 발송</h3><span class="muted">문안 1개 + 사진 순서대로</span></div>
+          <label class="stack">보낼 폴더 <span class="opt">보고문안.txt + 사진</span>
+            <div class="input-row"><input id="rpFolder" placeholder="C:\...\보고서 폴더" autocomplete="off"><button type="button" class="ghost" id="rpPick">폴더 선택</button></div>
+          </label>
+          <label class="stack">카카오톡 채팅방 <span class="opt">비우면 2초 안에 직접 클릭</span><input id="rpRoom" placeholder="예: 라메르펜션" autocomplete="off"></label>
+          <div class="btn-row wrap">
+            <button type="button" class="ghost" id="rpInspect">미리보기</button>
+            <button type="button" class="primary" id="rpStart">발송 시작</button>
+            <button type="button" class="danger" id="rpStop" disabled>중단</button>
+          </div>
+          <div class="preview" id="rpPreview"></div>
+        </section>
+
+        <section class="card job-card">
+          <div class="card-head"><h3>발송 진행</h3><span class="muted" id="jobKind">대기</span></div>
+          <div class="job-state"><span class="job-dot" id="jobDot"></span><b id="jobState">대기 중</b><span class="muted" id="jobPhase"></span></div>
+          <div class="job-message" id="jobMessage">발송을 시작하면 진행 상황이 여기에 표시됩니다.</div>
+          <div class="job-counts"><div><b id="jobText">0</b><span>문구</span></div><div><b id="jobImages">0</b><span>사진</span></div><div><b id="jobItem">-</b><span>현재 번호</span></div></div>
+          <pre class="job-log" id="jobLog"></pre>
+        </section>
+      </div>
+
+      <section class="card mat-card">
+        <div class="card-head">
+          <div><h3>숙박업 자료 25칸</h3><span class="muted">홀수 = 문구 · 짝수 = 사진 폴더(N번째) · 사진 장수 제한 없음</span></div>
+          <div class="btn-row">
+            <button type="button" class="ghost" id="matPick">사진 폴더 연결</button>
+            <button type="button" class="primary" id="matStart">순차 발송 시작</button>
+            <button type="button" class="danger" id="matStop" disabled>중단</button>
+          </div>
+        </div>
+        <div class="mat-root"><b>사진 폴더</b><span id="matRoot">연결 안 됨</span><button type="button" class="ghost small" id="matReveal">열기</button></div>
+        <div class="mat-grid" id="matGrid"></div>
+        <div class="btn-row wrap mat-actions">
+          <label class="inline">시작 번호 <select id="matStartAt"></select></label>
+          <label class="inline">채팅방 <input id="matRoom" placeholder="비우면 직접 클릭" class="w110"></label>
+          <button type="button" class="ghost" id="matSave">문구 저장</button>
+          <span class="muted" id="matMsg"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3>발송 이력</h3><span class="muted" id="histCount"></span></div>
+        <div id="sendHistory" class="history"></div>
+      </section>
+    </section>
+
+    <!-- ═══════════════════════════════ 수수료 리포트 -->
+    <section class="page hidden" id="page-fee">
+      <div class="fee-grid">
+        <section class="card form-card">
+          <div class="card-head"><h3>수수료 절감 계산</h3><span class="muted">숙박앱 → 네이버 예약 전환</span></div>
+          <div class="seg" id="feeMode">
+            <button type="button" data-mode="room" class="on">객실 (객단가 × 박수)</button>
+            <button type="button" data-mode="revenue">월 매출</button>
+          </div>
+          <div class="form-grid">
+            <label>업체명<input id="feeName" placeholder="예: 라메르펜션"></label>
+            <label>지역<input id="feeRegion" placeholder="예: 홍천"></label>
+            <label data-room>객단가 (원)<input id="feeRate" type="number" min="0" step="1000" placeholder="250000"></label>
+            <label data-room>한 달 판매 박수<input id="feeNights" type="number" min="0" step="1" placeholder="40"></label>
+            <label data-rev class="hidden">월 매출 (원)<input id="feeRevenue" type="number" min="0" step="10000" placeholder="10000000"></label>
+            <label>비교 기준<select id="feeBasis"><option value="app">현재 숙박앱</option><option value="naver">네이버 예약</option><option value="live">네이버 실시간 예약</option></select></label>
+            <label>현재 수수료율 (%)<input id="feeCur" type="number" min="0" max="40" step="0.1" value="12"></label>
+            <label>제휴 수수료율 (%)<input id="feeDdn" type="number" min="0" max="40" step="0.1" value="3"></label>
+            <label class="check span2"><input type="checkbox" id="feeVat"> 부가세 포함(×1.1)</label>
+            <label>담당자<input id="feeStaff" value="윤승일"></label>
+            <label>연락처<input id="feePhone" value="070-4544-6992"></label>
+          </div>
+          <div class="btn-row wrap">
+            <button type="button" class="ghost" id="feeFillFirm">선택 업체 값 채우기</button>
+            <button type="button" class="ghost" id="feeReset">초기화</button>
+          </div>
+        </section>
+
+        <section class="card preview-card">
+          <div class="card-head"><h3>리포트 미리보기</h3><span class="muted" id="feeDate"></span></div>
+          <div class="fee-sheet" id="feeSheet">
+            <div class="fee-top"><span class="fee-brand">본질을 더하다</span><span class="fee-kicker">제휴 수수료 비교 분석</span></div>
+            <div class="fee-to" id="feeTo">○○펜션 사장님께 드리는 제휴 수수료 비교 분석</div>
+            <div class="fee-hero"><span id="feeHeroK">제휴 수수료 적용 시 연간 절감 예상액</span><b id="feeBig">0</b><i>원</i><p id="feeHeroSub">매달 더 남는 금액</p></div>
+            <table class="fee-table"><thead><tr><th></th><th id="feeThCur">현재 · 12%</th><th id="feeThDdn">제휴 적용 · 3%</th><th>차이</th></tr></thead>
+              <tbody>
+                <tr><td>월 매출</td><td id="feeRev1">0원</td><td id="feeRev2">0원</td><td>—</td></tr>
+                <tr><td id="feeFeeL">중개 수수료</td><td id="feeFee1">0원</td><td id="feeFee2">0원</td><td id="feeFeeD">—</td></tr>
+                <tr class="net"><td>실수령</td><td id="feeNet1">0원</td><td id="feeNet2">0원</td><td id="feeNetD">—</td></tr>
+              </tbody>
+            </table>
+            <div class="fee-bars">
+              <div><span id="feeBarL1">현재</span><i class="bar cur" id="feeBar1"></i></div>
+              <div><span id="feeBarL2">제휴</span><i class="bar ddn" id="feeBar2"></i></div>
+              <div><span>절감</span><i class="bar save" id="feeBar3"></i></div>
+            </div>
+            <p class="fee-note" id="feeNote">※ 수수료율은 계약 조건에 따라 달라질 수 있으며, 입력한 값 기준으로 계산했습니다.</p>
+            <div class="fee-foot"><span id="feeStaffOut">윤승일 팀장</span><span>bonzilplus.co.kr</span></div>
+          </div>
+          <div class="btn-row wrap">
+            <button type="button" class="primary" id="feePng">PNG 저장 (카톡용)</button>
+            <button type="button" class="ghost" id="feePrint">인쇄 · PDF</button>
+            <button type="button" class="ghost" id="feeCopy">문구 복사</button>
+          </div>
+          <p class="fine">PNG는 카톡 전송용(1080×1350)으로 저장됩니다. PDF는 인쇄 창에서 ‘PDF로 저장’을 고르세요.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════ 계약서 작성 -->
+    <section class="page hidden" id="page-contract">
+      <div class="ct-grid">
+        <section class="card form-card">
+          <div class="card-head"><h3>계약서 작성</h3><span class="muted">기존 소통달력 HWP 양식 · 3·6·12개월</span></div>
+          <div class="form-grid">
+            <label>업체명 <span class="req">필수</span><input id="ctName" list="firmNames" placeholder="예: 라메르펜션" autocomplete="off"></label>
+            <label>대표자<input id="ctRep" placeholder="예: 김성호"></label>
+            <label>연락처<input id="ctPhone" placeholder="0507-0000-0000"></label>
+            <label>계약 기간<select id="ctMonths"><option value="3">3개월</option><option value="6" selected>6개월</option><option value="12">12개월</option></select></label>
+            <label class="span2">업체 주소<input id="ctAddress" placeholder="예: 강원 홍천군 서면 마곡길 12"></label>
+            <label>시작일<input id="ctStart" type="date"></label>
+            <label>종료일<input id="ctEnd" type="date"></label>
+            <label>계약금 (원)<input id="ctAmount" type="number" step="10000" value="600000"></label>
+            <label>서명일<input id="ctSign" type="date"></label>
+            <label class="span2">마지막 장 업체명 <span class="opt">서명란에 들어갑니다</span><input id="ctSignName" placeholder="비우면 업체명과 같게"></label>
+          </div>
+          <div class="btn-row wrap">
+            <button type="button" class="primary" id="ctBuild">한글 계약서 (.hwp) 받기</button>
+            <button type="button" class="ghost" id="ctSaveServer">output\contracts 에 저장</button>
+            <button type="button" class="ghost" id="ctPng">🖼️ 이미지(PNG)</button>
+            <button type="button" class="ghost" id="ctPrint">🖨️ 인쇄</button>
+            <button type="button" class="accent" id="ctLedger">계약 원장에 등록</button>
+          </div>
+          <p class="fine" id="ctMsg">값을 채우고 버튼을 누르면 원본 양식에 값만 바꿔 넣습니다. 한글에서 열어 확인·서명하세요.</p>
+        </section>
+
+        <section class="card ct-preview-card">
+          <div class="card-head"><h3>미리보기</h3><span class="muted">계약서에 들어갈 값</span></div>
+          <div class="ct-sheet" id="ctSheet">
+            <div class="ct-kicker">광 고 대 행 계 약 서</div>
+            <table class="ct-table">
+              <tbody>
+                <tr><th>업체명</th><td id="ctvName">—</td><th>대표자</th><td id="ctvRep">—</td></tr>
+                <tr><th>연락처</th><td id="ctvPhone">—</td><th>계약금</th><td id="ctvAmount">—</td></tr>
+                <tr><th>주소</th><td colspan="3" id="ctvAddress">—</td></tr>
+                <tr><th>기간</th><td colspan="3" id="ctvPeriod">—</td></tr>
+              </tbody>
+            </table>
+            <ol class="ct-clauses" id="ctClauses"></ol>
+            <div class="ct-sign">
+              <div>“갑” <b id="ctvSignName">—</b> <span>(서명 또는 인)</span></div>
+              <div>“을” (주)본질을 더하다 · 윤승일 팀장 <span>(서명 또는 인)</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ═══════════════ 업체 드로어 -->
+  <div class="overlay hidden" id="overlay"></div>
+  <aside class="drawer hidden" id="drawer" aria-label="업체 상세">
+    <div class="drawer-head">
+      <div class="drawer-titleline">
+        <div class="drawer-title">
+          <div class="drawer-badges" id="dwBadges"></div>
+          <h2 id="dwName">업체</h2>
+          <p id="dwSub" class="muted"></p>
+        </div>
+        <div class="dw-top-actions">
+          <button type="button" class="dw-cb" id="dwCbQuick" title="재통 예약 시간 열기">⏰ 재통</button>
+          <button type="button" class="icon-btn" id="dwClose" aria-label="닫기">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer-scroll">
+      <div class="dw-price" id="dwPriceRow">
+        <div class="dw-price-text"><b>객실가격</b><span id="dwRate">—</span></div>
+        <button type="button" class="ghost small" id="dwFeeQuick">수수료 계산</button>
+        <button type="button" class="ghost small" id="dwPriority">주요업체 지정</button>
+      </div>
+
+      <div class="dw-lastmemo" id="dwLastMemo"></div>
+
+      <div class="dw-links" id="dwLinks"></div>
+
+      <div class="drawer-info" id="dwInfo"></div>
+
+      <div class="drawer-call">
+        <div class="call-row">
+          <textarea id="dwMemo" rows="2" placeholder="통화 내용 입력 후 Enter (줄바꿈: Shift+Enter)"></textarea>
+        </div>
+        <div class="call-actions">
+          <label class="switch small"><input type="checkbox" id="dwAutoNext" checked><span>자동 다음 이동</span></label>
+          <span class="muted">Enter 저장</span>
+          <span class="grow"></span>
+          <button type="button" class="ghost small" id="dwPasteAnswer" title="복사한 AI 답변을 붙여넣기">답변 붙여넣기</button>
+          <button type="button" class="primary" id="dwSaveMemo">저장</button>
+        </div>
+        <div class="status-row" id="dwStatus"></div>
+        <div class="callback-row" id="dwCallbackRow">
+          <input type="date" id="dwCbDay" aria-label="재통 날짜"><input type="time" id="dwCbTime" aria-label="재통 시간">
+          <button type="button" class="ghost" id="dwCbSave">재통 예약</button>
+          <button type="button" class="ghost next" id="dwNext" title="다음 업체로">다음 업체 →</button>
+        </div>
+      </div>
+
+      <div class="dw-bottom">
+        <button type="button" class="ghost" id="dwEdit">업체 정보 수정</button>
+        <button type="button" class="ghost" id="dwContract">📄 계약서 작성</button>
+        <button type="button" class="primary" id="dwContractDone">계약 완료</button>
+      </div>
+
+      <div class="drawer-history">
+        <div class="card-head"><h3>통화 기록</h3><span class="muted" id="dwHistCount"></span></div>
+        <div id="dwHistory"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ═══════════════ 신규 업체 등록 -->
+  <div class="modal hidden" id="newClientModal">
+    <div class="modal-box">
+      <div class="modal-head"><h2>신규 업체 등록</h2><button type="button" class="icon-btn" data-close>✕</button></div>
+      <div class="modal-body">
+        <p class="fine">원본 메모 맨 아래에 <b>같은 문법</b>으로 한 블록을 추가합니다. 저장하면 오늘 신규 등록 업체에 바로 잡힙니다.</p>
+        <div class="seg small" id="nwTabs">
+          <button type="button" data-nw="struct" class="on">칸에 입력</button>
+          <button type="button" data-nw="raw">통째로 붙여넣기 (기존 양식)</button>
+        </div>
+        <div id="nwRawPane" class="hidden">
+          <p class="fine">아래 머리글 밑에 기존 양식 그대로 붙여넣으세요. 그대로 원본 .txt에 추가됩니다.</p>
+          <textarea id="nwRaw" class="mono" rows="12" spellcheck="false"></textarea>
+        </div>
+        <div class="form-grid" id="nwStructPane" style="padding:12px 0 0">
+          <label>발표일<input type="date" id="nwDate"></label>
+          <label>업체명 <span class="req">필수</span><input id="nwName" placeholder="예: 라메르펜션"></label>
+          <label>담당자<input id="nwManager" placeholder="예: 김성호"></label>
+          <label>연락처<input id="nwPhone" placeholder="0507-0000-0000 또는 010-..."></label>
+          <label class="span2">네이버 플레이스 URL<input id="nwPlace" placeholder="https://naver.me/..."></label>
+          <label class="span2">업체 주소<input id="nwAddress" placeholder="예: 강원 홍천군 서면 마곡길 12"></label>
+          <label>객실가격<input id="nwRate" placeholder="예: 주말 25만 / 평일 18만"></label>
+          <label>연령·성별<input id="nwDemo" placeholder="예: 50대, 남"></label>
+          <label class="span2">통화내용<textarea id="nwMemo" rows="3" placeholder="첫 상담 내용"></textarea></label>
+        </div>
+        <details class="backups" open><summary>원본에 들어갈 내용 미리보기</summary><pre id="nwPreview" class="mono" style="margin:8px 0 0;padding:10px;background:#f7f9fc;border:1px solid var(--line);border-radius:8px;font-size:11.5px;white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details>
+      </div>
+      <div class="modal-actions"><button type="button" class="primary" id="nwSave">메모에 등록</button><span class="muted" id="nwMsg"></span></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ 검색 -->
+  <div class="modal hidden" id="searchModal">
+    <div class="modal-box search-box">
+      <input id="searchBig" placeholder="업체명 · 주소 · 전화번호" autocomplete="off">
+      <div id="searchResults" class="search-results"></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ 설정 -->
+  <div class="modal hidden" id="settingsModal">
+    <div class="modal-box wide">
+      <div class="modal-head"><h2>설정</h2><button type="button" class="icon-btn" data-close>✕</button></div>
+      <div class="modal-body">
+        <section class="set-sec">
+          <h3>원본 메모 (.txt)</h3>
+          <p class="fine">이 앱은 메모장 파일을 그대로 읽고 같은 문법으로 기록합니다. 저장할 때마다 <b>backups</b> 폴더에 백업이 생깁니다.</p>
+          <div class="input-row"><input id="setMemoPath" placeholder="원본 메모 파일의 전체 경로"><button type="button" class="ghost" id="setMemoPick">파일 선택</button><button type="button" class="ghost" id="setMemoConnect">연결</button></div>
+          <div class="memo-state" id="setMemoState">—</div>
+          <div class="btn-row"><button type="button" class="ghost" id="setMemoReload">지금 새로 읽기</button><button type="button" class="ghost" id="setMemoDisconnect">연결 해제</button></div>
+          <details class="backups"><summary>백업 목록 · 되돌리기</summary><div id="backupList"></div></details>
+        </section>
+        <section class="set-sec">
+          <h3>Gemini 연결</h3>
+          <div class="memo-state" id="setKeyState">—</div>
+          <div class="input-row"><input id="setKey" type="password" placeholder="AI Studio 키 (AIza...)"><button type="button" class="ghost" id="setKeySave">키 저장</button><button type="button" class="ghost" id="setKeyImport">기존 소통달력 키 확인</button></div>
+          <label class="stack">브리핑 모델<input id="setModel" placeholder="gemini-2.5-flash"></label>
+        </section>
+        <section class="set-sec">
+          <h3>영업 기준</h3>
+          <div class="form-grid">
+            <label>하루 통화 목표<input id="setGoal" type="number" min="1" max="300"></label>
+            <label>회사명<input id="setCompany"></label>
+            <label>이름<input id="setName"></label>
+            <label>직함<input id="setTitle"></label>
+            <label>연락처<input id="setPhone"></label>
+          </div>
+        </section>
+        <section class="set-sec">
+          <h3>기존 소통달력 연결</h3>
+          <div id="setStudio"></div>
+          <label class="stack">폴더 직접 지정 <span class="opt">비우면 자동 탐색</span>
+            <input id="setStudioDir" placeholder="%LOCALAPPDATA%\BonjilDailyContactsTeam">
+          </label>
+        </section>
+        <div class="modal-actions"><button type="button" class="primary" id="setSave">저장</button><span class="muted" id="setMsg"></span><span class="grow"></span><span class="muted" id="setVer"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ 짱구 비서 · 카톡 답변 -->
+  <div class="modal hidden" id="zzModal">
+    <div class="modal-box wide">
+      <div class="modal-head"><h2>짱구 비서 · 카톡 답변</h2><button type="button" class="icon-btn" data-close>✕</button></div>
+      <div class="modal-body">
+        <div class="zzm-grid">
+          <div>
+            <label class="stack">받은 카톡<textarea id="zrReceived" rows="7" placeholder="대표님이 보낸 카톡을 그대로 붙여넣으세요."></textarea></label>
+            <label class="stack">짱구에게 부탁하기<textarea id="zrRequest" rows="3" placeholder="예: 주말 예약 가능한지, 견적 포함해서 짧게 답장해 줘"></textarea></label>
+            <div class="btn-row wrap">
+              <button type="button" class="accent" id="zrRun">답장 초안 만들기</button>
+              <button type="button" class="ghost" id="zrPrompt">프롬프트 복사 (0원)</button>
+              <button type="button" class="ghost" id="zrUsePaste">붙여넣은 초안 사용</button>
+              <span class="muted" id="zrKeyState"></span>
+            </div>
+            <label class="stack">AI 결과 붙여넣기<textarea id="zrPaste" rows="3" placeholder="Claude·ChatGPT 답변을 붙여넣으면 서명을 자동으로 붙입니다."></textarea></label>
+            <p class="fine">서명 <b>(주)본질을 더하다</b>는 자동으로 붙습니다. ‘확인 질문’으로 시작하면 붙이지 않습니다.</p>
+          </div>
+          <div>
+            <div class="card-head" style="padding:0 0 8px"><h3>답장 초안</h3><span class="muted" id="zrMeta">아직 없음</span></div>
+            <textarea id="zrOut" class="out-text" rows="16" placeholder="답장 초안이 여기에 나옵니다."></textarea>
+            <div class="btn-row"><button type="button" class="primary" id="zrCopy">답장 복사</button><span class="muted" id="zrChars">0자</span></div>
+            <div id="zrWarn" class="warnbox hidden"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ 업체 정보 수정 -->
+  <div class="modal hidden" id="editClientModal">
+    <div class="modal-box">
+      <div class="modal-head"><h2>업체 정보 수정</h2><button type="button" class="icon-btn" data-close>✕</button></div>
+      <div class="modal-body">
+        <p class="fine">원본 메모의 이 업체 항목만 바꿉니다. 다른 업체·통화 기록은 그대로입니다.</p>
+        <div class="form-grid" style="padding:12px 0 0">
+          <label>업체명<input id="edName" autocomplete="off"></label>
+          <label>담당자<input id="edManager" autocomplete="off"></label>
+          <label>연락처<input id="edPhone" autocomplete="off"></label>
+          <label>연령·성별<input id="edDemo" placeholder="예: 50대, 남" autocomplete="off"></label>
+          <label class="span2">업체 주소<input id="edAddress" autocomplete="off"></label>
+          <label>객실가격<input id="edRate" placeholder="예: 주말 25만 / 평일 18만" autocomplete="off"></label>
+          <label>플레이스 URL<input id="edPlace" autocomplete="off"></label>
+        </div>
+      </div>
+      <div class="modal-actions"><button type="button" class="primary" id="edSave">메모에 저장</button><span class="muted" id="edMsg"></span></div>
+    </div>
+  </div>
+
+  <div class="alert-host" id="alertHost"></div>
+  <div class="print-only" id="printArea"></div>
+  <div class="toast hidden" id="toast"></div>
+</div>
+
+<!-- 화면 아래를 걸어 다니는 짱구 (클릭하면 카톡 답변기) -->
+<button type="button" class="zz-roam" id="zzSpriteBtn" title="짱구 비서 · 카톡 답변 열기" aria-label="짱구 비서 · 카톡 답변 열기">
+  <span class="zz-roam-tip" id="zzRoamTip">짱구 비서 · 카톡 답변<small id="zzRoamMeta">Lv.0 · 이번 달 계약 0건</small></span>
+  <span class="zz-roam-body" id="zzRoamBody"><img class="zz-roam-img" id="zzSprite" alt="짱구 캐릭터" draggable="false"></span>
+</button>
+
+<script src="analyze.js"></script>
+<script src="contract-hwp.js"></script>
+<script src="contract-templates.js"></script>
+<script src="core.js"></script>
+<script src="zz.js"></script>
+<script src="alerts.js"></script>
+<script src="home.js"></script>
+<script src="calendar.js"></script>
+<script src="secretary.js"></script>
+<script src="contract.js"></script>
+<script src="diagnosis.js"></script>
+<script src="send.js"></script>
+<script src="fee.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>

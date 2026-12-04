@@ -1,0 +1,9 @@
+# 진단 리포트 생성기 의존성
+# 설치.bat 이 자동으로 설치합니다. 직접 설치하려면:
+#   .venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+# 이 한 줄이면 됩니다. 나머지(웹 서버, HTML 수집, PDF 생성)는 파이썬 표준 라이브러리로 돕니다.
+# playwright 는 설치된 Edge/Chrome을 빌려 쓰므로 브라우저를 따로 내려받지 않습니다.
+playwright>=1.40
+
+# 설치가 실패해도 프로그램은 Edge/Chrome 명령으로 PDF를 만듭니다.

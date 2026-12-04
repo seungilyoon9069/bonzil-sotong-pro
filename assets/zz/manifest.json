@@ -1,0 +1,432 @@
+{
+ "canvas": 192,
+ "levels": [
+  {
+   "level": 0,
+   "label": "기본 짱구",
+   "idle": [
+    "idle-0-0.webp"
+   ],
+   "walk": [
+    "walk-0-0.webp",
+    "walk-0-1.webp",
+    "walk-0-2.webp",
+    "walk-0-3.webp"
+   ],
+   "cheer": [
+    "tantrum-0-0.webp",
+    "tantrum-0-1.webp",
+    "tantrum-0-2.webp",
+    "tantrum-0-3.webp"
+   ],
+   "fly": [
+    "airborne-0-0.webp",
+    "airborne-0-1.webp",
+    "airborne-0-2.webp",
+    "airborne-0-3.webp"
+   ],
+   "land": [
+    "landing-0-0.webp",
+    "landing-0-1.webp",
+    "landing-0-2.webp",
+    "landing-0-3.webp"
+   ]
+  },
+  {
+   "level": 1,
+   "label": "기본 짱구 · 간식",
+   "idle": [
+    "idle-0-1.webp"
+   ],
+   "walk": [
+    "walk-0-0.webp",
+    "walk-0-1.webp",
+    "walk-0-2.webp",
+    "walk-0-3.webp"
+   ],
+   "cheer": [
+    "tantrum-0-0.webp",
+    "tantrum-0-1.webp",
+    "tantrum-0-2.webp",
+    "tantrum-0-3.webp"
+   ],
+   "fly": [
+    "airborne-0-0.webp",
+    "airborne-0-1.webp",
+    "airborne-0-2.webp",
+    "airborne-0-3.webp"
+   ],
+   "land": [
+    "landing-0-0.webp",
+    "landing-0-1.webp",
+    "landing-0-2.webp",
+    "landing-0-3.webp"
+   ]
+  },
+  {
+   "level": 2,
+   "label": "기본 짱구 · 출동 준비",
+   "idle": [
+    "idle-0-1.webp"
+   ],
+   "walk": [
+    "walk-0-0.webp",
+    "walk-0-1.webp",
+    "walk-0-2.webp",
+    "walk-0-3.webp"
+   ],
+   "cheer": [
+    "tantrum-0-0.webp",
+    "tantrum-0-1.webp",
+    "tantrum-0-2.webp",
+    "tantrum-0-3.webp"
+   ],
+   "fly": [
+    "airborne-0-0.webp",
+    "airborne-0-1.webp",
+    "airborne-0-2.webp",
+    "airborne-0-3.webp"
+   ],
+   "land": [
+    "landing-0-0.webp",
+    "landing-0-1.webp",
+    "landing-0-2.webp",
+    "landing-0-3.webp"
+   ]
+  },
+  {
+   "level": 3,
+   "label": "흰둥이 짱구",
+   "idle": [
+    "idle-0-2.webp"
+   ],
+   "walk": [
+    "walk-1-0.webp",
+    "walk-1-1.webp",
+    "walk-1-2.webp",
+    "walk-1-3.webp"
+   ],
+   "cheer": [
+    "tantrum-1-0.webp",
+    "tantrum-1-1.webp",
+    "tantrum-1-2.webp",
+    "tantrum-1-3.webp"
+   ],
+   "fly": [
+    "airborne-1-0.webp",
+    "airborne-1-1.webp",
+    "airborne-1-2.webp",
+    "airborne-1-3.webp"
+   ],
+   "land": [
+    "landing-1-0.webp",
+    "landing-1-1.webp",
+    "landing-1-2.webp",
+    "landing-1-3.webp"
+   ]
+  },
+  {
+   "level": 4,
+   "label": "흰둥이 짱구 · 비행",
+   "idle": [
+    "idle-0-3.webp"
+   ],
+   "walk": [
+    "walk-1-0.webp",
+    "walk-1-1.webp",
+    "walk-1-2.webp",
+    "walk-1-3.webp"
+   ],
+   "cheer": [
+    "tantrum-1-0.webp",
+    "tantrum-1-1.webp",
+    "tantrum-1-2.webp",
+    "tantrum-1-3.webp"
+   ],
+   "fly": [
+    "airborne-1-0.webp",
+    "airborne-1-1.webp",
+    "airborne-1-2.webp",
+    "airborne-1-3.webp"
+   ],
+   "land": [
+    "landing-1-0.webp",
+    "landing-1-1.webp",
+    "landing-1-2.webp",
+    "landing-1-3.webp"
+   ]
+  },
+  {
+   "level": 5,
+   "label": "액션가면 짱구",
+   "idle": [
+    "heroWalk-0-0.webp",
+    "heroWalk-0-1.webp",
+    "heroWalk-0-2.webp",
+    "heroWalk-0-3.webp"
+   ],
+   "walk": [
+    "heroWalk-0-0.webp",
+    "heroWalk-0-1.webp",
+    "heroWalk-0-2.webp",
+    "heroWalk-0-3.webp"
+   ],
+   "cheer": [
+    "heroAction-0-0.webp",
+    "heroAction-0-1.webp",
+    "heroAction-0-2.webp",
+    "heroAction-0-3.webp"
+   ],
+   "fly": [
+    "heroAction-0-1.webp",
+    "heroAction-0-1.webp",
+    "heroAction-0-2.webp",
+    "heroAction-0-2.webp"
+   ],
+   "land": [
+    "heroAction-0-2.webp",
+    "heroAction-0-2.webp",
+    "heroAction-0-3.webp",
+    "heroAction-0-3.webp"
+   ]
+  },
+  {
+   "level": 6,
+   "label": "액션가면 · 망토",
+   "idle": [
+    "heroWalk-1-0.webp",
+    "heroWalk-1-1.webp",
+    "heroWalk-1-2.webp",
+    "heroWalk-1-3.webp"
+   ],
+   "walk": [
+    "heroWalk-1-0.webp",
+    "heroWalk-1-1.webp",
+    "heroWalk-1-2.webp",
+    "heroWalk-1-3.webp"
+   ],
+   "cheer": [
+    "heroAction-1-0.webp",
+    "heroAction-1-1.webp",
+    "heroAction-1-2.webp",
+    "heroAction-1-3.webp"
+   ],
+   "fly": [
+    "heroAction-1-1.webp",
+    "heroAction-1-1.webp",
+    "heroAction-1-2.webp",
+    "heroAction-1-2.webp"
+   ],
+   "land": [
+    "heroAction-1-2.webp",
+    "heroAction-1-2.webp",
+    "heroAction-1-3.webp",
+    "heroAction-1-3.webp"
+   ]
+  },
+  {
+   "level": 7,
+   "label": "액션가면 · 별빛",
+   "idle": [
+    "heroWalk-2-0.webp",
+    "heroWalk-2-1.webp",
+    "heroWalk-2-2.webp",
+    "heroWalk-2-3.webp"
+   ],
+   "walk": [
+    "heroWalk-2-0.webp",
+    "heroWalk-2-1.webp",
+    "heroWalk-2-2.webp",
+    "heroWalk-2-3.webp"
+   ],
+   "cheer": [
+    "heroAction-2-0.webp",
+    "heroAction-2-1.webp",
+    "heroAction-2-2.webp",
+    "heroAction-2-3.webp"
+   ],
+   "fly": [
+    "heroAction-2-1.webp",
+    "heroAction-2-1.webp",
+    "heroAction-2-2.webp",
+    "heroAction-2-2.webp"
+   ],
+   "land": [
+    "heroAction-2-2.webp",
+    "heroAction-2-2.webp",
+    "heroAction-2-3.webp",
+    "heroAction-2-3.webp"
+   ]
+  },
+  {
+   "level": 8,
+   "label": "액션가면 · 오라",
+   "idle": [
+    "heroWalk-3-0.webp",
+    "heroWalk-3-1.webp",
+    "heroWalk-3-2.webp",
+    "heroWalk-3-3.webp"
+   ],
+   "walk": [
+    "heroWalk-3-0.webp",
+    "heroWalk-3-1.webp",
+    "heroWalk-3-2.webp",
+    "heroWalk-3-3.webp"
+   ],
+   "cheer": [
+    "heroAction-3-0.webp",
+    "heroAction-3-1.webp",
+    "heroAction-3-2.webp",
+    "heroAction-3-3.webp"
+   ],
+   "fly": [
+    "heroAction-3-1.webp",
+    "heroAction-3-1.webp",
+    "heroAction-3-2.webp",
+    "heroAction-3-2.webp"
+   ],
+   "land": [
+    "heroAction-3-2.webp",
+    "heroAction-3-2.webp",
+    "heroAction-3-3.webp",
+    "heroAction-3-3.webp"
+   ]
+  },
+  {
+   "level": 9,
+   "label": "아이언맨 짱구",
+   "idle": [
+    "iron-0-0.webp",
+    "iron-0-1.webp",
+    "iron-0-2.webp",
+    "iron-0-3.webp"
+   ],
+   "walk": [
+    "iron-0-0.webp",
+    "iron-0-1.webp",
+    "iron-0-2.webp",
+    "iron-0-3.webp"
+   ],
+   "cheer": [
+    "ironAction-0-0.webp",
+    "ironAction-0-1.webp",
+    "ironAction-0-2.webp",
+    "ironAction-0-3.webp"
+   ],
+   "fly": [
+    "ironAction-0-1.webp",
+    "ironAction-0-1.webp",
+    "ironAction-0-2.webp",
+    "ironAction-0-2.webp"
+   ],
+   "land": [
+    "ironAction-0-2.webp",
+    "ironAction-0-2.webp",
+    "ironAction-0-3.webp",
+    "ironAction-0-3.webp"
+   ]
+  },
+  {
+   "level": 10,
+   "label": "아이언맨 · 버스터",
+   "idle": [
+    "iron-1-0.webp",
+    "iron-1-1.webp",
+    "iron-1-2.webp",
+    "iron-1-3.webp"
+   ],
+   "walk": [
+    "iron-1-0.webp",
+    "iron-1-1.webp",
+    "iron-1-2.webp",
+    "iron-1-3.webp"
+   ],
+   "cheer": [
+    "ironAction-1-0.webp",
+    "ironAction-1-1.webp",
+    "ironAction-1-2.webp",
+    "ironAction-1-3.webp"
+   ],
+   "fly": [
+    "ironAction-1-1.webp",
+    "ironAction-1-1.webp",
+    "ironAction-1-2.webp",
+    "ironAction-1-2.webp"
+   ],
+   "land": [
+    "ironAction-1-2.webp",
+    "ironAction-1-2.webp",
+    "ironAction-1-3.webp",
+    "ironAction-1-3.webp"
+   ]
+  },
+  {
+   "level": 11,
+   "label": "아이언맨 · 버스터 강화",
+   "idle": [
+    "iron-1-0.webp",
+    "iron-1-1.webp",
+    "iron-1-2.webp",
+    "iron-1-3.webp"
+   ],
+   "walk": [
+    "iron-1-0.webp",
+    "iron-1-1.webp",
+    "iron-1-2.webp",
+    "iron-1-3.webp"
+   ],
+   "cheer": [
+    "ironAction-1-0.webp",
+    "ironAction-1-1.webp",
+    "ironAction-1-2.webp",
+    "ironAction-1-3.webp"
+   ],
+   "fly": [
+    "ironAction-1-1.webp",
+    "ironAction-1-1.webp",
+    "ironAction-1-2.webp",
+    "ironAction-1-2.webp"
+   ],
+   "land": [
+    "ironAction-1-2.webp",
+    "ironAction-1-2.webp",
+    "ironAction-1-3.webp",
+    "ironAction-1-3.webp"
+   ]
+  },
+  {
+   "level": 12,
+   "label": "통합 갑옷",
+   "idle": [
+    "iron-2-0.webp",
+    "iron-2-1.webp",
+    "iron-2-2.webp",
+    "iron-2-3.webp"
+   ],
+   "walk": [
+    "iron-2-0.webp",
+    "iron-2-1.webp",
+    "iron-2-2.webp",
+    "iron-2-3.webp"
+   ],
+   "cheer": [
+    "ironAction-2-0.webp",
+    "ironAction-2-1.webp",
+    "ironAction-2-2.webp",
+    "ironAction-2-3.webp"
+   ],
+   "fly": [
+    "ironAction-2-1.webp",
+    "ironAction-2-1.webp",
+    "ironAction-2-2.webp",
+    "ironAction-2-2.webp"
+   ],
+   "land": [
+    "ironAction-2-2.webp",
+    "ironAction-2-2.webp",
+    "ironAction-2-3.webp",
+    "ironAction-2-3.webp"
+   ]
+  }
+ ]
+}

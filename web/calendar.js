@@ -1,0 +1,180 @@
+/* ─────────────────────────────────────────────────────────────
+   calendar.js — 월 달력 · 발표/전화/재통 · .ics 내보내기
+   ───────────────────────────────────────────────────────────── */
+(function () {
+  'use strict';
+  const App = window.App, $ = App.$, $$ = App.$$, MC = window.MemoCore;
+  const U = App.util, esc = U.escapeHtml;
+  const state = App.state;
+
+  const view = { y: 0, m: 0, selected: '' };
+
+  function rows() { return (state.data && state.data.rows) || []; }
+  function callRows() { return rows().filter(r => !r.kind); }
+  function annRows() { return rows().filter(r => r.kind === 'announcement'); }
+  function clientOf(r) { return state.clients[MC.clientKey(r)] || null; }
+
+  function ensureView() {
+    if (view.y) return;
+    const d = new Date();
+    view.y = d.getFullYear();
+    view.m = d.getMonth() + 1;
+    view.selected = state.today;
+  }
+
+  function ymKey(y, m) { return `${y}-${U.pad(m)}`; }
+
+  function dayItems(day) {
+    const out = { ann: [], call: [], cb: [] };
+    annRows().filter(r => r.announcedOn === day).forEach(r => out.ann.push(r));
+    // 발표 행(announcement)의 day 는 '+3영업일 전화 대상일'이다. 전화 목록에도 넣는다.
+    rows().filter(r => r.day === day).forEach(r => {
+      if (r.time) out.cb.push(r); else out.call.push(r);
+    });
+    return out;
+  }
+
+  function render() {
+    ensureView();
+    $('#calTitle').textContent = `${view.y}년 ${view.m}월`;
+    renderGrid();
+    renderDay();
+  }
+
+  function renderGrid() {
+    const grid = $('#calGrid');
+    const cells = [];
+    ['일', '월', '화', '수', '목', '금', '토'].forEach((d, i) => {
+      cells.push(`<div class="cal-dow ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</div>`);
+    });
+    const first = new Date(view.y, view.m - 1, 1);
+    const start = new Date(first);
+    start.setDate(1 - first.getDay());
+    const today = state.today;
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      const iso = U.isoToday(d);
+      const inMonth = d.getMonth() === view.m - 1;
+      const items = dayItems(iso);
+      const annCount = items.ann.length, callCount = items.call.length, cbCount = items.cb.length;
+      const tags = [];
+      const pushTag = (cls, label) => { if (tags.length < 3) tags.push(`<span class="cal-tag ${cls}">${esc(label)}</span>`); };
+      if (annCount) pushTag('ann', `발표 ${annCount}`);
+      if (callCount) pushTag('call', `전화 ${callCount}`);
+      if (cbCount) pushTag('cb', `재통 ${cbCount}`);
+      const more = (annCount + callCount + cbCount) - tags.length;
+      const decToday = Object.values(state.clients || {}).filter(c => c.decision && ((c.history || [])[0] || {}).day === iso).length;
+      cells.push(`<div class="cal-cell${inMonth ? '' : ' out'}${iso === today ? ' today' : ''}${iso === view.selected ? ' sel' : ''}" data-day="${iso}" tabindex="0">
+        <div class="cal-day"><span>${d.getDate()}</span>${decToday ? '<em>★</em>' : ''}</div>
+        <div class="cal-tags">${tags.join('')}${more > 0 ? `<span class="cal-more">+${more}</span>` : ''}</div>
+      </div>`);
+    }
+    grid.innerHTML = cells.join('');
+    $$('.cal-cell', grid).forEach(el => el.onclick = () => {
+      const day = el.dataset.day;
+      view.selected = day;
+      // 다른 달 칸을 누르면 그 달로 이동한다(연속 탐색).
+      const [y, m] = day.split('-').map(Number);
+      if (y !== view.y || m !== view.m) { view.y = y; view.m = m; }
+      render();
+      const sel = $(`.cal-cell[data-day="${day}"]`);
+      if (sel) sel.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function renderDay() {
+    const day = view.selected || state.today;
+    const d = new Date(day + 'T12:00:00');
+    $('#dayTitle').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;
+    const items = dayItems(day);
+    const total = items.ann.length + items.call.length + items.cb.length;
+    $('#daySummary').textContent = `${day} · 발표 ${items.ann.length} · 전화 ${items.call.length} · 재통 ${items.cb.length}`;
+    const box = $('#dayList');
+    if (!total) {
+      box.innerHTML = '<div class="empty small">이 날짜에 잡힌 일정이 없습니다.</div>';
+      return;
+    }
+    const group = (title, list, cls) => {
+      if (!list.length) return '';
+      return `<div class="day-group-title">${title} · ${list.length}</div>` + list.map(r => {
+        const c = clientOf(r);
+        const done = !!r.memoDone;
+        return `<div class="day-item" data-key="${esc(MC.clientKey(r))}" data-day="${esc(r.day || '')}">
+          <b>${esc(r.name)} ${r.time ? `<span class="badge time">${esc(r.time)}</span>` : ''} ${done ? '<span class="badge">기록됨</span>' : ''}</b>
+          <span>${esc([(c || {}).manager, cls === 'ann' ? '발표일' : cls === 'cb' ? '재통 예약' : '전화 대상'].filter(Boolean).join(' · '))}</span>
+        </div>`;
+      }).join('');
+    };
+    box.innerHTML = group('발표', items.ann, 'ann') + group('재통', items.cb, 'cb') + group('전화', items.call, 'call');
+    $$('.day-item', box).forEach(el => el.onclick = () => {
+      const c = state.clients[el.dataset.key];
+      const r = rows().find(x => MC.clientKey(x) === el.dataset.key && x.day === el.dataset.day) || null;
+      if (c) state.pages.home.openDrawer(c, r);
+    });
+  }
+
+  /* ── .ics ─────────────────────────────────────────────────── */
+  function icsTime(day, time) {
+    if (time) return `DTSTART;TZID=Asia/Seoul:${day.replace(/-/g, '')}T${time.replace(':', '')}00`;
+    return `DTSTART;VALUE=DATE:${day.replace(/-/g, '')}`;
+  }
+  function fold(line) {
+    const out = [];
+    let s = line;
+    while (s.length > 73) { out.push(s.slice(0, 73)); s = ' ' + s.slice(73); }
+    out.push(s);
+    return out.join('\r\n');
+  }
+  function buildIcs(scope) {
+    const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+    const lines = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Bonzil//Sotong PRO//KO',
+      'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:소통달력 PRO',
+    ];
+    const seen = new Set();
+    const add = (day, time, summary, desc) => {
+      if (!day) return;
+      if (scope === 'month' && day.slice(0, 7) !== ymKey(view.y, view.m)) return;
+      const id = `${day}|${time}|${summary}`;
+      if (seen.has(id)) return;
+      seen.add(id);
+      const uid = 'sotong-' + Math.abs(hash(id)) + '@bonzil';
+      lines.push('BEGIN:VEVENT');
+      lines.push(fold(icsTime(day, time)));
+      lines.push('DTSTAMP:' + nowStamp);
+      lines.push('UID:' + uid);
+      lines.push(fold('SUMMARY:' + summary));
+      if (desc) lines.push(fold('DESCRIPTION:' + desc.replace(/\n/g, '\\n')));
+      lines.push('END:VEVENT');
+    };
+    annRows().forEach(r => {
+      const c = clientOf(r) || {};
+      add(r.announcedOn, '', `[발표] ${r.name}`, [c.manager, c.address].filter(Boolean).join(' · '));
+    });
+    callRows().forEach(r => {
+      const c = clientOf(r) || {};
+      add(r.day, r.time || '', r.time ? `[재통] ${r.name}` : `[전화] ${r.name}`, [c.manager, c.phone].filter(Boolean).join(' · '));
+    });
+    lines.push('END:VCALENDAR');
+    return lines.join('\r\n');
+  }
+  function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) { h = (h << 5) - h + s.charCodeAt(i); h |= 0; } return h; }
+
+  function download(name, text) {
+    const blob = new Blob(['\ufeff' + text], { type: 'text/calendar;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  $('#calPrev').onclick = () => { view.m--; if (view.m < 1) { view.m = 12; view.y--; } render(); };
+  $('#calNext').onclick = () => { view.m++; if (view.m > 12) { view.m = 1; view.y++; } render(); };
+  $('#calToday').onclick = () => { const d = new Date(); view.y = d.getFullYear(); view.m = d.getMonth() + 1; view.selected = state.today; render(); };
+  $('#icsMonth').onclick = () => download(`소통달력_${view.y}-${U.pad(view.m)}.ics`, buildIcs('month'));
+  $('#icsAll').onclick = () => download('소통달력_전체.ics', buildIcs('all'));
+
+  App.register('calendar', { render, refresh: render });
+})();

@@ -1,0 +1,255 @@
+"""2단계 AI 진단 프롬프트와 결과 검증.
+
+랜드 피시킨(GEO)·릴리 레이(AI 검색 실측)·닐 파텔(전환·실행)의 기준을
+본질을 더하다 숙박업 플레이스 실무에 맞춰 합친 진단 지침을 쓴다.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+from . import geo
+from .util import clamp
+
+SYSTEM_PERSONA = """너는 네이버 플레이스·지도 채널 진단을 쓰는 15년차 숙박업 마케팅 실무자다.
+판단 기준은 세 사람의 실무 원칙을 합친 것이다.
+- 랜드 피시킨: 클릭만 보지 말고 AI 답변·지도·커뮤니티에서 브랜드가 언급되는지를 본다.
+- 릴리 레이: AI 검색에 누가 인용되고 누가 빠지는지를 화면에서 실측한 값으로만 말한다.
+- 닐 파텔: 이론보다 "어디를 고치면 예약이 늘어나는지"를 순서와 문장으로 보여 준다.
+- 본질을 더하다 윤승일 팀장: 네이버 플레이스·예약·스마트콜을 직접 다뤄 본 사람의 기준.
+  '숙소' 대신 '펜션', 개인 010 번호 노출 금지, 리뷰 답글은 대표 몫이라 쓰지 않는다.
+"""
+
+RULES = """[작성 규칙 — 반드시 지킨다]
+1. 아래 [수집 사실]에 없는 숫자·순위·리뷰·수상·매출을 만들지 않는다. 모르면 "확인 필요"라고 쓴다.
+2. 60대 대표가 한 번에 이해하는 담백한 문장. 한 문장은 40자 안쪽, 한 단락은 2~3문장.
+3. 이모지·감탄부호·과장("최고", "완벽한", "혁신적인", "무조건")을 쓰지 않는다.
+4. '숙소'라는 말 대신 '펜션'을 쓴다(숙박업이 아닌 업종이면 업종에 맞는 말).
+5. 개인 휴대폰 번호(010)를 문안에 넣지 않는다. 플레이스 전화·0507 안심번호만 쓴다.
+6. 순위·매출·예약 증가를 보장하지 않는다. "확인 가능한 변화"로 표현한다.
+7. 리뷰 답글을 쓰지 않는다. 대표 몫이다.
+8. 굵게 표시는 **이렇게**, 빨간 글씨는 __이렇게__ 만 쓴다. HTML 태그는 쓰지 않는다.
+9. 점수는 5단계 각 20점, 합계 100점. total은 다섯 got의 합과 같아야 한다.
+   등급: 85점 이상 A, 70~84 B, 55~69 C, 40~54 D, 40점 미만 E.
+10. 각 단계 evidence에는 수집 사실의 실제 값(리뷰 수, 사진 수, 순위, 0507 유무 등)을 넣는다.
+11. 출력은 JSON 하나만. 설명·인사말·코드블록 표시를 붙이지 않는다.
+12. 홈페이지가 있으면 SEO(색인·title·H1·구조화 데이터)·GEO(AI 검색봇·인용 문장)·전환율(CTA·측정 도구)을
+    모두 다룬다. 홈페이지가 없으면 플레이스 상세설명·AI 브리핑·지도 채널로 같은 관점을 쓴다.
+13. AI 검색 실측값은 [수집 사실]의 값만 인용한다. 측정하지 않았으면 "미측정"이라 쓰고,
+    챗GPT·제미나이·퍼플렉시티에서 무엇을 물어보면 되는지 한 줄로 안내한다.
+14. 탈락 단계는 '본문 인용 탈락(색인·문장·구조화 데이터)'과 '지도 카드 탈락(구글 비즈니스·네이버/카카오 지도)'을
+    섞지 않는다. 어느 쪽이 먼저인지 순서를 정해 준다.
+"""
+
+SCHEMA = """[출력 JSON 형식 — 키 이름을 그대로 쓴다]
+{
+  "score": {
+    "total": 0,
+    "grade": "D",
+    "grade_note": "표지 큰 글씨 1문장. 무엇이 잘 되어 있는지",
+    "grade_desc": "표지 작은 글씨 1~2문장. 어디서 점수를 잃었는지",
+    "summary": "2쪽 상단 2~3문장. 가장 큰 누수와 비교 기준",
+    "highlights": [{"title": "항목명", "desc": "한 문장"}, {"title": "", "desc": ""}, {"title": "", "desc": ""}]
+  },
+  "funnel": [
+    {"stage": "① 노출", "sub": "검색·지도 등록", "got": 13, "evidence": "화면에서 확인한 근거 2~3문장"},
+    {"stage": "② 클릭", "sub": "사진·키워드", "got": 0, "evidence": ""},
+    {"stage": "③ 첫 3초 이해", "sub": "인원·특징", "got": 0, "evidence": ""},
+    {"stage": "④ 신뢰", "sub": "리뷰·시설 반영", "got": 0, "evidence": ""},
+    {"stage": "⑤ 문의·결제", "sub": "전화·예약 동선", "got": 0, "evidence": ""}
+  ],
+  "strengths": ["**항목** — 설명", "**항목** — 설명", "**항목** — 설명"],
+  "weaknesses": ["**항목** — 설명", "**항목** — 설명", "**항목** — 설명"],
+  "competitor_note": "3쪽 표 아래 파란 박스 2~3문장. 상위 100곳 통계와 이 업체를 비교",
+  "issues": [
+    {
+      "title": "문제 제목",
+      "body": "무엇이 문제이고 손님에게 어떤 일이 생기는지 2~3문장",
+      "bullets": ["근거 1", "근거 2", "근거 3"],
+      "table": {"headers": ["항목", "이 업체", "비교"], "rows": [["", "", ""], ["", "", ""]]},
+      "note": "함께 정리할 것 1~2문장(없으면 빈 문자열)",
+      "image": "home"
+    },
+    {"title": "", "body": "", "bullets": [], "table": null, "note": "", "image": "info"}
+  ],
+  "copy_sets": [
+    {"label": "세트 1", "title": "넣을 곳 이름", "body": "그대로 붙여넣을 문안", "where": "어디에 넣는지"},
+    {"label": "세트 2", "title": "", "body": "", "where": ""},
+    {"label": "세트 3", "title": "", "body": "", "where": ""},
+    {"label": "세트 4", "title": "", "body": "", "where": ""}
+  ],
+  "call_guide": "0507 통화연결음 문구(150자 이내). 없으면 빈 문자열",
+  "precheck": ["붙여넣기 전 확인 1", "확인 2", "확인 3"],
+  "checklist": [{"title": "할 일", "desc": "방법 한 문장", "time": "10분"}, {"title": "", "desc": "", "time": ""}],
+  "recheck": {"today_label": "12월 4일", "rows": [{"item": "검색 순위", "today": "오늘 값", "goal": "30일 목표", "how": "확인 방법"}]},
+  "closing": {"title": "마지막 한 문장", "desc": "다음 약속"},
+  "next_line": "2쪽 맨 아래 1문장",
+  "homepage_verdict": "홈페이지 SEO·GEO·전환율 종합 1~2문장",
+  "geo": {
+    "lead": "5쪽 AI 검색 실측 안내 1문장",
+    "verdict": "AI 검색에서 이 업체가 보이는지 2~3문장",
+    "dropout": {
+      "citation_note": "본문 인용 탈락에서 가장 급한 것 1문장",
+      "map_note": "지도 카드 탈락에서 가장 급한 것 1문장",
+      "order": ["1. 먼저 할 일", "2. 다음", "3. 그다음"]
+    }
+  }
+}
+개수: highlights 3, funnel 5, strengths 3, weaknesses 3, issues 2, copy_sets 4,
+checklist 7, recheck.rows 7, geo.dropout.order 3. 표는 3~4열·2~4행. bullets는 최대 3개.
+checklist 각 항목에는 owner를 넣는다. 대표가 직접 고칠 수 있으면 "self",
+개발자·관리업체에 전달해야 하면 "dev".
+"""
+
+
+def facts_digest(facts: dict) -> dict:
+    """프롬프트에 넣을 사실만 추린다(토큰 절약·개인정보 최소화)."""
+    f = facts or {}
+    p = f.get("place", {}) or {}
+    b = p.get("booking", {}) or {}
+    room = b.get("room", {}) or {}
+    comp = f.get("competitors", {}) or {}
+    return {
+        "입력": f.get("input", {}),
+        "플레이스": {
+            "이름": p.get("name"),
+            "업종": p.get("category"),
+            "주소": p.get("road_address") or p.get("address"),
+            "전화": p.get("phone") or "",
+            "0507_안심번호": p.get("virtual_phone") or "없음",
+            "전화번호_비공개": p.get("is_private_phone"),
+            "대표키워드": p.get("keywords"),
+            "상세설명": clamp(p.get("description") or "", 1100),
+            "상세설명_글자수": p.get("description_chars"),
+            "편의시설": p.get("facilities"),
+            "주차안내": clamp(p.get("parking") or "", 200),
+            "사진수": p.get("photo_total"),
+            "방문자리뷰": p.get("review_visitor"),
+            "방문자평점": p.get("review_score"),
+            "블로그카페리뷰": p.get("review_blog_cafe"),
+            "톡톡": bool(p.get("talktalk")),
+            "쿠폰수": p.get("coupon_count"),
+            "AI브리핑": p.get("has_ai_briefing"),
+            "영업시간_없음": p.get("opening_hours_missing"),
+            "홈페이지": p.get("homepage") or "없음",
+            "네이버예약": {
+                "있음": b.get("exists"),
+                "업체ID": b.get("business_id"),
+                "대행사": b.get("agency"),
+                "객실명": room.get("name"),
+                "기준인원": room.get("base_guests"),
+                "최대인원": room.get("max_guests"),
+                "1박최저": room.get("min_price"),
+                "1박최고": room.get("max_price"),
+                "입실": room.get("check_in"),
+                "퇴실": room.get("check_out"),
+                "객실설명": clamp(room.get("desc") or "", 500),
+                "예약주의": clamp(b.get("site_desc") or "", 700),
+            },
+            "소식": [{"제목": n.get("title"), "내용": clamp(n.get("desc") or "", 260), "날짜": n.get("date")} for n in (p.get("news") or [])[:4]],
+            "소식_개인번호_노출": p.get("news_has_phone"),
+            "상세설명_개인번호_노출": p.get("description_has_phone"),
+        },
+        "경쟁": {
+            "검색어": comp.get("keyword"),
+            "우리순위": comp.get("rank_of_target") or "상위 밖",
+            "상위100곳_통계": f.get("market"),
+            "비교대상": comp.get("top"),
+        },
+        "카카오맵": f.get("kakao"),
+        "구글지도": f.get("google"),
+        "홈페이지진단": site_digest(f.get("homepage_audit") or {}),
+        "홈페이지_SEO_GEO_전환율_자동판정": geo.homepage_rows(f) if (f.get("homepage_audit") or {}).get("ok") else geo.place_geo_rows(f),
+        "AI검색_질의": geo.queries_for(f),
+        "AI검색_실측": geo.engine_rows(f),
+        "탈락단계_자동판정": geo.dropout(f),
+        "캡처": list((f.get("figure_files") or {}).keys()),
+    }
+
+
+def site_digest(site: dict) -> dict:
+    if not site:
+        return {}
+    keys = ("ok", "error", "final_url", "title", "title_len", "description", "description_len",
+            "canonical", "og_title", "og_image", "lang", "viewport", "robots_meta", "noindex",
+            "h1", "h1_count", "h2", "h2_count", "images", "images_no_alt", "tel_links", "kakao_links",
+            "booking_links", "cta_count", "has_gtm", "has_ga4", "has_naver_analytics", "has_meta_pixel",
+            "has_jsonld", "schema_types", "robots_bots", "sitemap_urls", "text_chars", "external_links",
+            "https", "has_llms_txt")
+    return {k: site.get(k) for k in keys if k in site}
+
+
+def build_prompt(facts: dict, settings: dict) -> str:
+    digest = json.dumps(facts_digest(facts), ensure_ascii=False, indent=1)
+    name = (facts.get("place") or {}).get("name") or "진단 대상"
+    author = f"{settings.get('company','')} {settings.get('author_name','')} {settings.get('author_title','')}".strip()
+    return f"""{SYSTEM_PERSONA}
+
+아래 수집 사실만 근거로 '{name}'의 네이버 플레이스·지도 채널 진단 리포트 7쪽을 작성한다.
+쪽 구성: 1 표지 / 2 점수·퍼널 / 3 경쟁·지도 / 4 화면 문제 / 5 홈페이지·AI 검색 / 6 복붙 문안 / 7 체크리스트.
+작성자: {author}
+
+[수집 사실]
+{digest}
+
+{RULES}
+
+{SCHEMA}
+"""
+
+
+def validate(report: dict, facts: dict) -> tuple[dict, list[str]]:
+    """AI 결과를 최소한으로 보정하고, 사람이 확인할 경고를 돌려준다."""
+    warns: list[str] = []
+    r = dict(report or {})
+    score = r.get("score") or {}
+    rows = [x for x in (r.get("funnel") or []) if isinstance(x, dict)]
+
+    # 점수 합계 검사
+    s = 0
+    for i, row in enumerate(rows[:5]):
+        try:
+            v = int(float(str(row.get("got", 0))))
+        except Exception:
+            v = 0
+        v = max(0, min(20, v))
+        row["got"] = v
+        s += v
+    if len(rows) < 5:
+        warns.append("퍼널 단계가 5개보다 적습니다. 모자란 단계는 수집값으로 채웁니다.")
+    r["funnel"] = rows
+    total = score.get("total")
+    try:
+        total = int(float(str(total)))
+    except Exception:
+        total = s
+    if rows and total != s:
+        warns.append(f"AI가 적은 총점({total})과 단계 합계({s})가 달라 단계 합계를 기준으로 다시 계산했습니다.")
+        total = s
+    score["total"] = total
+    grade = str(score.get("grade") or "").strip()[:1].upper()
+    correct = "A" if total >= 85 else "B" if total >= 70 else "C" if total >= 55 else "D" if total >= 40 else "E"
+    if grade != correct:
+        if grade:
+            warns.append(f"AI 등급({grade})이 점수 기준({correct})과 달라 {correct}로 고쳤습니다.")
+        score["grade"] = correct
+    r["score"] = score
+
+    if not r.get("issues"):
+        warns.append("화면으로 보는 문제점(issues)이 비어 있습니다.")
+    if not r.get("geo"):
+        warns.append("AI가 홈페이지·AI 검색(GEO) 진단을 쓰지 않았습니다. 5쪽은 자동 판정으로 채웁니다.")
+    elif not (r.get("geo") or {}).get("verdict"):
+        warns.append("AI 검색(GEO) 총평이 비어 있습니다.")
+    if len(r.get("copy_sets") or []) < 4:
+        warns.append("복붙 문안이 4세트보다 적습니다.")
+    if len(r.get("checklist") or []) < 7:
+        warns.append("체크리스트가 7개보다 적습니다.")
+
+    # 개인 휴대폰 번호가 문안에 남아 있는지
+    text = json.dumps(r, ensure_ascii=False)
+    if re.search(r"01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}", text):
+        warns.append("결과에 개인 휴대폰 번호로 보이는 숫자가 있습니다. 문안에서 확인해 주세요.")
+    if len(text) < 400:
+        warns.append("AI 결과가 너무 짧습니다. 다시 생성하는 편이 좋습니다.")
+    return r, warns
