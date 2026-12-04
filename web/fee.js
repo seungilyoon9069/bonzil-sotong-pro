@@ -372,9 +372,87 @@
   }
   if ($('#feeBackBtn')) $('#feeBackBtn').onclick = () => App.backToClient();
 
+  /* ── 드로어 옆 빠른 수수료 팝업 ────────────────────────── */
+  function syncPopFromMain() {
+    if ($('#feePopRate')) $('#feePopRate').value = $('#feeRate').value;
+    if ($('#feePopNights')) $('#feePopNights').value = $('#feeNights').value;
+    if ($('#feePopRev')) $('#feePopRev').value = $('#feeRevenue').value;
+    if ($('#feePopCur')) $('#feePopCur').value = $('#feeCur').value;
+    if ($('#feePopDdn')) $('#feePopDdn').value = $('#feeDdn').value;
+    if ($('#feePopVat')) $('#feePopVat').checked = $('#feeVat').checked;
+    $$('#feePopMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+    $$('[data-pop-room]').forEach(el => el.classList.toggle('hidden', mode !== 'room'));
+    $$('[data-pop-rev]').forEach(el => el.classList.toggle('hidden', mode !== 'revenue'));
+    renderPop();
+  }
+  function renderPop() {
+    const i = read();
+    if ($('#feePopYear')) $('#feePopYear').textContent = i.sy > 0 ? manWon(i.sy) : '0원';
+    if ($('#feePopMonth')) $('#feePopMonth').textContent = i.sm > 0 ? won(i.sm) : '0원';
+    if ($('#feePopNet')) $('#feePopNet').textContent = `${won(i.rev - i.feeCur)} → ${won(i.rev - i.feeDdn)}`;
+  }
+  function positionPop() {
+    const pop = $('#feePop'), dw = $('#drawer'), inf = $('#informPanel');
+    if (!pop || !dw) return;
+    const dwRect = dw.getBoundingClientRect();
+    const infRight = (inf && !inf.classList.contains('hidden')) ? inf.getBoundingClientRect().right : 0;
+    const gap = dwRect.left - infRight;
+    if (gap >= 290) {
+      pop.style.width = Math.min(350, gap - 20) + 'px';
+    } else {
+      pop.style.width = Math.min(340, window.innerWidth - 24) + 'px';
+    }
+    pop.style.right = Math.max(12, window.innerWidth - dwRect.left + 12) + 'px';
+  }
+  function openPop(client) {
+    loadSettings();
+    if (client) prefill(client);
+    const pop = $('#feePop');
+    if (!pop) return;
+    if ($('#feePopName')) $('#feePopName').textContent = client && client.name ? `· ${client.name}` : '';
+    syncPopFromMain();
+    pop.classList.remove('hidden');
+    positionPop();
+  }
+  function closePop() {
+    const pop = $('#feePop');
+    if (pop) pop.classList.add('hidden');
+  }
+  if ($('#feePopClose')) $('#feePopClose').onclick = closePop;
+  if ($('#feePopCopy')) $('#feePopCopy').onclick = copyText;
+  if ($('#feePopPng')) $('#feePopPng').onclick = savePng;
+  if ($('#feePopFull')) $('#feePopFull').onclick = () => {
+    const c = state.clients[state.drawerKey] || null;
+    closePop();
+    App.go('fee');
+    if (c) prefill(c);
+  };
+  $$('#feePopMode button').forEach(b => b.onclick = () => {
+    setMode(b.dataset.mode);
+    syncPopFromMain();
+  });
+  [
+    ['#feePopRate', '#feeRate'],
+    ['#feePopNights', '#feeNights'],
+    ['#feePopRev', '#feeRevenue'],
+    ['#feePopCur', '#feeCur'],
+    ['#feePopDdn', '#feeDdn'],
+  ].forEach(([pSel, mSel]) => {
+    const pEl = $(pSel), mEl = $(mSel);
+    if (!pEl || !mEl) return;
+    pEl.addEventListener('input', () => { mEl.value = pEl.value; render(); renderPop(); });
+  });
+  if ($('#feePopVat')) $('#feePopVat').addEventListener('change', () => {
+    $('#feeVat').checked = $('#feePopVat').checked;
+    render();
+    renderPop();
+  });
+
   App.register('fee', {
     render() { syncBackBar(); loadSettings(); setMode(mode); },
     refresh() { syncBackBar(); render(); },
     prefill(c) { syncBackBar(); prefill(c); },
+    openPop,
+    closePop,
   });
 })();

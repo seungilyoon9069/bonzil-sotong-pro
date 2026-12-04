@@ -287,6 +287,7 @@
   };
   App.closeDrawer = function () {
     $('#drawer').classList.add('hidden');
+    if ($('#feePop')) $('#feePop').classList.add('hidden');
     $('#overlay').classList.add('hidden');
     App.state.drawerKey = null;
     App.state.drawerRow = null;

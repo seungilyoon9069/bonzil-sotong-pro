@@ -681,8 +681,8 @@
     }
     if (act === 'fee') {
       const page = state.pages.fee;
-      App.go('fee');
-      if (page && page.prefill) page.prefill(c);
+      if (page && page.openPop) page.openPop(c);
+      else { App.go('fee'); if (page && page.prefill) page.prefill(c); }
       return;
     }
     if (act === 'contract') {
@@ -882,8 +882,8 @@
   if (feeQ) feeQ.onclick = () => {
     const c = currentClient(); if (!c) return;
     const page = state.pages.fee;
-    App.go('fee');
-    if (page && page.prefill) page.prefill(c);
+    if (page && page.openPop) page.openPop(c);
+    else { App.go('fee'); if (page && page.prefill) page.prefill(c); }
   };
   const pri = $('#dwPriority');
   if (pri) pri.onclick = () => {
