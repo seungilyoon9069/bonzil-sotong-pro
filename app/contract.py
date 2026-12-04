@@ -69,7 +69,7 @@ def _para(text: str, *, bold: bool = False, size: int = 21, align: str = "", spa
 def build_docx(company: str, rep: str, address: str, phone: str, months: int,
                start: date, amount: int = CONTRACT_AMOUNT, writer: str = "윤승일 팀장",
                writer_company: str = "(주)본질을 더하다") -> bytes:
-    if months not in (3, 6, 12):
+    if not isinstance(months, int) or months < 1 or months > 24:
         months = 6
     end_year = start.year + (start.month - 1 + months) // 12
     end_month = (start.month - 1 + months) % 12 + 1
