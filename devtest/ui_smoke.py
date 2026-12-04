@@ -244,17 +244,43 @@ def main() -> int:
         page.fill("#ctAddress", "강원 홍천군 서면 1")
         page.select_option("#ctMonths", "6")
         page.wait_for_timeout(300)
-        with page.expect_download(timeout=20000) as dl:
-            page.click("#ctBuild")
-        hwp = SHOTS / "contract-smoke.hwp"
-        dl.value.save_as(str(hwp))
-        head = hwp.read_bytes()[:8]
-        check(head == bytes([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), "HWP 계약서 생성(CFB 서명)", head.hex())
+        check(page.locator("#ctTplRows .ct-tpl-row").count() == 5, "회사 양식 등록 줄 5개(1·3·6·12·재계약3)")
+        page.select_option("#ctMonths", "1")
+        page.wait_for_timeout(200)
+        check(page.input_value("#ctAmount") == "264000", "1개월 기본 대금 264,000원", page.input_value("#ctAmount"))
+        page.select_option("#ctMonths", "renew3")
+        page.wait_for_timeout(200)
+        check(page.input_value("#ctAmount") == "792000", "재계약 3개월 대금 자동", page.input_value("#ctAmount"))
+        page.select_option("#ctMonths", "6")
+        page.wait_for_timeout(300)
+        sheet = page.inner_text("#ctSheet")
+        check("계약 기간" in sheet and "서비스" in sheet and "총 광고 대금" in sheet,
+              "미리보기 = 광고계약서 구조")
+        registered = "등록됨" in page.inner_text("#ctTplRows")
+        if registered:
+            check("회사 양식(.hwp)으로 저장" in page.inner_text("#ctBadge"), "등록 양식 배지", page.inner_text("#ctBadge")[:40])
+        else:
+            check("등록되지 않았습니다" in page.inner_text("#ctBadge"), "양식 미등록 안내 배지")
         with page.expect_download(timeout=20000) as dl2:
             page.click("#ctPng")
         png = SHOTS / "contract-smoke.png"
         dl2.value.save_as(str(png))
-        check(png.stat().st_size > 20000, "계약서 PNG 저장", f"{png.stat().st_size}B")
+        check(png.stat().st_size > 20000, "계약 요약 PNG 저장", f"{png.stat().st_size}B")
+        with page.expect_download(timeout=20000) as dl3:
+            page.click("#ctDocx")
+        docx = SHOTS / "contract-smoke.docx"
+        dl3.value.save_as(str(docx))
+        check(docx.read_bytes()[:2] == b"PK", "초안(.docx) 저장", f"{docx.stat().st_size}B")
+        if registered:
+            with page.expect_download(timeout=30000) as dl:
+                page.click("#ctFill")
+            hwp = SHOTS / "contract-smoke.hwp"
+            dl.value.save_as(str(hwp))
+            head = hwp.read_bytes()[:8]
+            check(head == bytes([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]),
+                  "회사 양식(.hwp) 계약서 생성(CFB 서명)", head.hex())
+        else:
+            print("  skip  회사 양식(.hwp) 미등록 — 실제 계약서 생성 시험은 등록 후에")
         page.screenshot(path=str(SHOTS / "04-계약서.png"), full_page=True)
         # 원장 등록
         page.click("#ctLedger")

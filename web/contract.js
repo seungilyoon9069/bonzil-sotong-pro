@@ -1,26 +1,72 @@
 /* ─────────────────────────────────────────────────────────────
-   contract.js — 계약서 작성 (HWP 3·6·12개월 양식 · PNG · 인쇄 · 원장 등록)
-   HWP 엔진: contract-hwp.js (기존 소통달력에서 그대로 옮김)
+   contract.js — 계약서 작성
+   · 내 회사 계약서 양식(.hwp) 등록 → 서버가 그 양식의 빈칸만 채워 저장
+   · 등록된 양식이 없으면 초안(.docx / PNG / 인쇄)
    ───────────────────────────────────────────────────────────── */
 (function () {
   'use strict';
   const App = window.App, $ = App.$, $$ = App.$$, esc = App.util.escapeHtml, state = App.state;
-  const AMOUNT = 600000;
 
-  const CLAUSES = [
-    ['제1조 (목적)', '본 계약은 “갑”이 운영하는 숙박업체의 온라인 마케팅 업무를 “을”에게 위탁하고, 그 범위와 대금을 정하는 것을 목적으로 한다.'],
-    ['제2조 (업무 범위)', '“을”은 네이버 플레이스 정보·사진·상세설명 세팅, 검색(SEO)·AI 검색(GEO) 점검과 개선안 제시, 블로그·기자단·체험단 등 콘텐츠 운영 지원, 예약 문의 동선 점검과 월 1회 결과 보고를 수행한다. 리뷰 답글 작성은 “갑”의 업무로 한다.'],
-    ['제3조 (계약 기간)', '계약 기간은 {start}부터 {months}개월({end}까지)로 한다. 기간 만료 30일 전까지 서로 서면으로 이의가 없으면 같은 조건으로 갱신한다.'],
-    ['제4조 (대금 및 지급)', '계약금은 {amount}원(부가세 별도)으로 하며, “갑”은 계약 체결일로부터 7일 이내에 지급한다. 추가 작업은 사전에 견적을 합의한 뒤 진행한다.'],
-    ['제5조 (자료 제공과 협조)', '“갑”은 플레이스·홈페이지 접근 권한과 사진·소개 자료를 제공하고, 사실과 다른 정보가 없도록 확인한다.'],
-    ['제6조 (비밀 유지)', '“을”은 업무 중 알게 된 “갑”의 매출·고객 정보를 제3자에게 제공하지 않는다. 이 의무는 계약 종료 후에도 유지된다.'],
-    ['제7조 (성과의 한계)', '“을”은 검색 노출과 문의 환경을 개선하기 위해 노력하되, 순위·매출 등 특정 결과를 보장하지 않는다.'],
-    ['제8조 (해지)', '당사자 일방이 계약을 위반하거나 신뢰 관계가 훼손된 경우, 상대방은 서면 통지로 계약을 해지할 수 있다. 해지 시 이미 수행한 업무에 대한 대금은 정산한다.'],
-    ['제9조 (분쟁 해결)', '본 계약과 관련한 분쟁은 상호 협의로 해결하고, 협의가 어려운 경우 “갑”의 사업장 소재지 관할 법원에 제기한다.'],
+  /* 기간별 기본값 — 사장님 실제 계약서(1·3·6·12·재계약 3개월) 기준 */
+  const SLOTS = [
+    {
+      slot: '1', label: '1개월', months: 1, amount: 264000,
+      product: '본질 입문형 패키지 (N사 플레이스)',
+      services: [
+        '① 블로그 체험단 마케팅 (1팀) — 모집·선정 관리, 매장 방문 후기 등록',
+        '② 인스타그램 체험단 마케팅 (1팀) — 모집·선정 관리, SNS 홍보 콘텐츠 등록',
+        '③ 네이버 클립 영상 마케팅 (10건) — 매장 맞춤 숏폼 제작·등록',
+      ],
+    },
+    {
+      slot: '3', label: '3개월', months: 3, amount: 792000,
+      product: '본질 최적화 패키지 (N사 플레이스)',
+      services: [
+        '① 플레이스 SEO 최적화 세팅 — 스마트플레이스 본문, 예약·공식 서비스 관리',
+        '② 블로그 or 인스타그램 체험단 — 인원수 협의 후 모집',
+        '③ 블로그 기자단 — 최대 50건 (300자 이상, 이미지 5장 이상)',
+        '④ 네이버 클립 — 최대 30건 숏폼 영상 제작',
+      ],
+    },
+    {
+      slot: '6', label: '6개월', months: 6, amount: 1584000,
+      product: '본질 최적화 패키지 (N사 플레이스)',
+      services: [
+        '① 플레이스 SEO 최적화 세팅 — 스마트플레이스 본문, 예약·공식 서비스 관리',
+        '② 블로그 or 인스타그램 체험단 — 인원수 협의 후 모집',
+        '③ 블로그 기자단 — 최대 130건 (300자 이상, 이미지 5장 이상)',
+        '④ 네이버 클립 — 최대 60건 숏폼 영상 제작',
+      ],
+    },
+    {
+      slot: '12', label: '12개월', months: 12, amount: 2376000,
+      product: '본질 최적화 패키지 (N사 플레이스)',
+      services: [
+        '① 플레이스 SEO 최적화 세팅 — 스마트플레이스 본문, 예약·공식 서비스 관리',
+        '② 블로그 or 인스타그램 체험단 — 인원수 협의 후 모집',
+        '③ 블로그 기자단 — 최대 180건 (300자 이상, 이미지 5장 이상)',
+        '④ 네이버 클립 — 최대 120건 숏폼 영상 제작',
+      ],
+    },
+    {
+      slot: 'renew3', label: '재계약 3개월', months: 3, amount: 792000,
+      product: '본질 최적화 패키지 (N사 플레이스) · 재계약',
+      services: [
+        '① 플레이스 SEO 최적화 세팅 — 스마트플레이스 본문, 예약·공식 서비스 관리',
+        '② 블로그 or 인스타그램 체험단 — 인원수 협의 후 모집',
+        '③ 블로그 기자단 — 최대 80건 (300자 이상, 이미지 5장 이상)',
+        '④ 네이버 클립 — 최대 30건 숏폼 영상 제작',
+      ],
+    },
   ];
+  const SLOT_BY_ID = {};
+  SLOTS.forEach(s => { SLOT_BY_ID[s.slot] = s; });
+
+  let tplState = null;     // 서버가 알려 준 양식 등록 상태
+  let busy = false;
 
   function today() { return state.today || App.util.isoToday(); }
-  function fmtDot(iso) { return (iso || '').replace(/-/g, '.'); }
+  function fmtDot(iso) { return String(iso || '').replace(/-/g, '.'); }
   function addMonths(iso, months) {
     const d = new Date((iso || today()) + 'T12:00:00');
     const y = d.getFullYear() + Math.floor((d.getMonth() + months) / 12);
@@ -30,64 +76,271 @@
     return App.util.isoToday(end);
   }
 
+  function slot() { return $('#ctMonths').value || '6'; }
+  function meta() { return SLOT_BY_ID[slot()] || SLOT_BY_ID['6']; }
+
   function values() {
     const name = ($('#ctName').value || '').trim();
-    const months = Number($('#ctMonths').value || 6);
+    const m = meta();
     const start = $('#ctStart').value || today();
     const sign = $('#ctSign').value || today();
-    const amount = Number($('#ctAmount').value || AMOUNT);
+    const pay = $('#ctPayDate').value || start;
+    const amount = Number($('#ctAmount').value || m.amount);
     return {
       name,
       rep: ($('#ctRep').value || '').trim(),
       address: ($('#ctAddress').value || '').trim(),
       phone: ($('#ctPhone').value || '').trim(),
-      signName: ($('#ctSignName').value || '').trim() || name,
-      months, start,
-      end: $('#ctEnd').value || addMonths(start, months),
-      signDate: sign, amount,
-    };
-  }
-
-  function hwpValues(v) {
-    const [y, m, d] = (v.signDate || today()).split('-');
-    return {
-      name: v.name, rep: v.rep, address: v.address, phone: v.phone, signName: v.signName,
-      period: fmtDot(v.start) + ' ~ ' + fmtDot(v.end),
-      pay: fmtDot(v.signDate),
-      sign: `${y}년   ${Number(m)}월   ${Number(d)}일`,
+      signName: name,
+      slot: m.slot, slotLabel: m.label, months: m.months,
+      start,
+      end: $('#ctEnd').value || addMonths(start, m.months),
+      signDate: sign, payDate: pay, amount,
     };
   }
 
   function fileName(v) {
     const safe = (v.name || '업체').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60);
-    return `${safe}_${v.months}개월_광고계약서`;
+    return `${safe}_${v.slotLabel}_광고계약서`;
+  }
+
+  /* ── 미리보기 ─────────────────────────────────────────────── */
+  function tplFor(s) {
+    if (!tplState) return null;
+    return (tplState.slots || []).find(x => x.slot === s) || null;
   }
 
   function renderPreview() {
     const v = values();
+    const m = meta();
     const el = (id, text) => { const e = $('#' + id); if (e) e.textContent = text; };
     el('ctvName', v.name || '—');
     el('ctvRep', v.rep || '—');
-    el('ctvPhone', v.phone || '—');
-    el('ctvAmount', v.amount.toLocaleString('ko-KR') + '원');
     el('ctvAddress', v.address || '—');
-    el('ctvPeriod', `${fmtDot(v.start)} ~ ${fmtDot(v.end)} (${v.months}개월)`);
-    el('ctvSignName', v.signName || '—');
-    const list = $('#ctClauses');
-    if (list) {
-      list.innerHTML = CLAUSES.map(([title, body]) => `<li><b>${esc(title)}</b> ${esc(fill(body, v))}</li>`).join('');
+    el('ctvPhone', v.phone || '—');
+    el('ctvProduct', m.product);
+    el('ctvPeriod', `${fmtDot(v.start)} ~ ${fmtDot(v.end)} (${v.slotLabel})`);
+    el('ctvAmount', v.amount.toLocaleString('ko-KR') + '원 (VAT 포함)');
+    el('ctvPay', fmtDot(v.payDate));
+    el('ctvSignName', v.name || '—');
+    const [y, mo, d] = (v.signDate || today()).split('-');
+    el('ctvSignDate', `${y}년   ${Number(mo)}월   ${Number(d)}일`);
+    if (tplState && tplState.company) el('ctvOwn', tplState.company.replace(/\s+/g, ''));
+
+    const svc = $('#ctvServices');
+    if (svc) svc.innerHTML = m.services.map(x => `<div>${esc(x)}</div>`).join('');
+
+    const t = tplFor(v.slot);
+    const badge = $('#ctBadge');
+    const note = $('#ctPreviewNote');
+    const mode = $('#ctMode');
+    if (t && t.template && t.template.registered) {
+      if (badge) {
+        badge.className = 'ct-badge ok';
+        badge.textContent = `등록된 회사 양식(.hwp)으로 저장됩니다 · ${t.template.saved || ''}`;
+      }
+      if (note) note.textContent = '내 양식에 값만 채워 저장';
+      if (mode) mode.textContent = `${v.slotLabel} · 내 회사 양식(.hwp)`;
+    } else {
+      if (badge) {
+        badge.className = 'ct-badge warn';
+        badge.textContent = `${v.slotLabel} 회사 양식(.hwp)이 아직 등록되지 않았습니다 — 초안으로만 저장됩니다`;
+      }
+      if (note) note.textContent = '양식을 등록하면 실제 계약서로 저장됩니다';
+      if (mode) mode.textContent = `${v.slotLabel} · 양식 미등록`;
     }
   }
 
-  function fill(text, v) {
-    return text.replace('{start}', fmtDot(v.start)).replace('{end}', fmtDot(v.end))
-      .replace('{months}', String(v.months)).replace('{amount}', v.amount.toLocaleString('ko-KR'));
+  function toastMsg(msg, isErr) {
+    const el = $('#ctMsg'); if (el) el.textContent = msg;
+    App.toast(msg, isErr);
   }
 
-  function toastMsg(msg, isErr) { const el = $('#ctMsg'); if (el) el.textContent = msg; if (isErr) App.toast(msg, true); else App.toast(msg); }
+  /* ── 내 회사 양식 등록 ────────────────────────────────────── */
+  async function loadTemplates(quiet) {
+    try {
+      tplState = await App.api('/api/contract/state');
+    } catch (e) {
+      if (!quiet) toastMsg('양식 상태를 불러오지 못했습니다: ' + e.message, true);
+      return;
+    }
+    renderTemplates();
+    renderPreview();
+  }
+
+  function renderTemplates() {
+    const box = $('#ctTplRows');
+    if (!box) return;
+    const rows = (tplState && tplState.slots) || SLOTS.map(s => ({ slot: s.slot, label: s.label, template: {} }));
+    box.innerHTML = rows.map(r => {
+      const t = r.template || {};
+      const ok = !!t.registered;
+      const good = ok && t.fillable;
+      const badge = !ok
+        ? '<span class="ct-tpl-state none">미등록</span>'
+        : (good ? '<span class="ct-tpl-state ok">등록됨</span>' : '<span class="ct-tpl-state warn">확인 필요</span>');
+      const mid = !ok
+        ? '<span class="ct-tpl-hint">한글 계약서(.hwp)를 올려 주세요</span>'
+        : `<span class="ct-tpl-file">${esc(t.name || '')} · ${esc(t.saved || '')}</span>`
+          + (good ? '' : `<div class="ct-tpl-note">${esc(t.note || '')}</div>`);
+      return `<div class="ct-tpl-row">
+        <div class="ct-tpl-label">${esc(r.label)} ${badge}</div>
+        <div class="ct-tpl-mid">${mid}</div>
+        <div class="ct-tpl-acts">
+          <button type="button" class="ghost small" data-tpl-pick="${esc(r.slot)}">${ok ? '다시 등록' : '.hwp 등록'}</button>
+          <button type="button" class="ghost small" data-tpl-upload="${esc(r.slot)}" title="파일 선택 창이 안 열릴 때">파일 찾기</button>
+          ${ok ? `<button type="button" class="danger small" data-tpl-del="${esc(r.slot)}">삭제</button>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+
+    box.querySelectorAll('[data-tpl-pick]').forEach(btn => {
+      btn.onclick = () => pickTemplate(btn.dataset.tplPick);
+    });
+    box.querySelectorAll('[data-tpl-upload]').forEach(btn => {
+      btn.onclick = () => openFileInput(btn.dataset.tplUpload);
+    });
+    box.querySelectorAll('[data-tpl-del]').forEach(btn => {
+      btn.onclick = () => deleteTemplate(btn.dataset.tplDel);
+    });
+  }
+
+  async function pickTemplate(slotId) {
+    if (busy) return;
+    const m = SLOT_BY_ID[slotId] || {};
+    busy = true;
+    try {
+      const d = await App.api('/api/contract/template/pick', {
+        method: 'POST', body: { slot: slotId, label: m.label || slotId },
+      });
+      tplState = d;
+      renderTemplates(); renderPreview();
+      const t = (d.slots || []).find(x => x.slot === slotId);
+      if (t && t.template && t.template.registered && t.template.fillable) {
+        toastMsg(`${m.label} 회사 양식을 등록했습니다. 이제 이 양식으로 계약서가 저장됩니다.`);
+      } else if (t && t.template) {
+        toastMsg(`등록은 했지만 일부 칸을 찾지 못했습니다: ${(t.template.missing || []).join(', ') || t.template.note || ''}`, true);
+      }
+    } catch (e) {
+      if (/취소/.test(e.message)) { /* 사용자가 취소 */ }
+      else { toastMsg('파일 선택 창을 열지 못했습니다. [파일 찾기]로 등록해 주세요.', true); }
+    } finally { busy = false; }
+  }
+
+  let fileInput = null;
+  function openFileInput(slotId) {
+    if (!fileInput) {
+      fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = '.hwp,.hwpx,application/x-hwp';
+      fileInput.style.display = 'none';
+      document.body.appendChild(fileInput);
+    }
+    fileInput.onchange = () => {
+      const f = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (f) uploadTemplate(slotId, f);
+    };
+    fileInput.click();
+  }
+
+  async function uploadTemplate(slotId, file) {
+    if (file.size > 20 * 1024 * 1024) return toastMsg('20MB가 넘는 파일은 등록할 수 없습니다.', true);
+    const m = SLOT_BY_ID[slotId] || {};
+    toastMsg(`${file.name} 을(를) 확인하는 중…`);
+    try {
+      const b64 = await fileToBase64(file);
+      const d = await App.api('/api/contract/template/upload', {
+        method: 'POST', body: { slot: slotId, name: file.name, data: b64 },
+      });
+      tplState = d;
+      renderTemplates(); renderPreview();
+      const t = (d.slots || []).find(x => x.slot === slotId);
+      if (t && t.template && t.template.fillable) toastMsg(`${m.label} 회사 양식으로 등록했습니다.`);
+      else toastMsg(`등록했지만 칸 확인이 필요합니다: ${((t && t.template && t.template.missing) || []).join(', ') || (t && t.template && t.template.note) || ''}`, true);
+    } catch (e) { toastMsg(e.message, true); }
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => {
+        const s = String(r.result || '');
+        resolve(s.slice(s.indexOf(',') + 1));
+      };
+      r.onerror = () => reject(new Error('파일을 읽지 못했습니다.'));
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function deleteTemplate(slotId) {
+    const m = SLOT_BY_ID[slotId] || {};
+    if (!confirm(`${m.label} 회사 양식 등록을 지울까요?\n(등록한 .hwp 파일만 지우고, 이 PC의 원본 파일은 그대로입니다)`)) return;
+    try {
+      tplState = await App.api('/api/contract/template/delete', { method: 'POST', body: { slot: slotId } });
+      renderTemplates(); renderPreview();
+      toastMsg(`${m.label} 양식 등록을 지웠습니다.`);
+    } catch (e) { toastMsg(e.message, true); }
+  }
+
+  /* ── 계약서 만들기 ───────────────────────────────────────── */
+  async function fillHwp(openAfter) {
+    const v = values();
+    if (!v.name) return toastMsg('업체명을 먼저 넣어 주세요.', true);
+    const t = tplFor(v.slot);
+    if (!t || !t.template || !t.template.registered) {
+      return toastMsg(`${v.slotLabel} 회사 양식(.hwp)이 아직 등록되지 않았습니다. 아래 '내 회사 계약서 양식 등록'에서 먼저 올려 주세요.`, true);
+    }
+    toastMsg('계약서를 만드는 중…');
+    try {
+      const d = await App.api('/api/contract/fill', {
+        method: 'POST',
+        body: {
+          slot: v.slot, open: !!openAfter,
+          values: {
+            company: v.name, rep: v.rep, address: v.address, phone: v.phone,
+            start: v.start, end: v.end, amount: v.amount,
+            pay_date: v.payDate, sign_date: v.signDate,
+          },
+        },
+      });
+      if (openAfter) {
+        toastMsg(d.opened ? `한글로 열었습니다: ${d.name}` : `저장했습니다: ${d.path} (한글 연결이 없어 폴더만 열었습니다)`);
+      } else {
+        downloadFromServer(d.path, d.name);
+        toastMsg(`저장했습니다: ${d.name} — 내려받은 파일을 한글에서 확인하세요.`);
+      }
+    } catch (e) { toastMsg(e.message, true); }
+  }
+
+  function downloadFromServer(path, name) {
+    const a = document.createElement('a');
+    a.href = '/file?path=' + encodeURIComponent(path);
+    if (name) a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => a.remove(), 3000);
+  }
+
+  async function buildDocx() {
+    const v = values();
+    if (!v.name) return toastMsg('업체명을 먼저 넣어 주세요.', true);
+    try {
+      const res = await fetch('/api/contract/docx', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company: v.name, rep: v.rep, address: v.address, phone: v.phone,
+          months: v.months, start: v.start, amount: v.amount,
+        }),
+      });
+      if (!res.ok) throw new Error('초안을 만들지 못했습니다.');
+      const blob = await res.blob();
+      download(blob, fileName(v) + '_초안.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      toastMsg('초안(.docx)을 내려받았습니다. 실제 계약서는 회사 양식(.hwp)을 등록해 주세요.');
+    } catch (e) { toastMsg(e.message, true); }
+  }
 
   function download(bytes, name, ctype) {
-    const blob = new Blob([bytes], { type: ctype || 'application/octet-stream' });
+    const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type: ctype || 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = name;
@@ -95,116 +348,74 @@
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 3000);
   }
 
-  function buildBytes(v) {
-    if (!v.name) { toastMsg('업체명을 먼저 넣어 주세요.', true); return null; }
-    const tpl = (window.CONTRACT_TEMPLATES || {})[String(v.months)];
-    if (!tpl) { toastMsg('이 기간의 계약서 양식을 찾지 못했습니다.', true); return null; }
-    try {
-      return window.studioContractHwp.build(tpl, hwpValues(v));
-    } catch (e) {
-      toastMsg('계약서를 만들지 못했습니다: ' + e.message, true);
-      return null;
-    }
-  }
-
-  function toBase64(bytes) {
-    let s = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunk) {
-      s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-    }
-    return btoa(s);
-  }
-
-  async function buildHwp(save) {
-    const v = values();
-    const bytes = buildBytes(v);
-    if (!bytes) return;
-    if (!save) {
-      download(bytes, fileName(v) + '.hwp', 'application/x-hwp');
-      toastMsg(`${fileName(v)}.hwp 를 내려받았습니다. 한글에서 열어 확인하세요.`);
-      return;
-    }
-    try {
-      const d = await App.api('/api/contract/save', {
-        method: 'POST',
-        body: { name: fileName(v) + '.hwp', data: toBase64(bytes), open: false },
-      });
-      toastMsg(`저장했습니다: ${d.path}`);
-    } catch (e) { toastMsg(e.message, true); }
-  }
-
-  /* ── PNG(카톡용) ─────────────────────────────────────────── */
+  /* ── 요약 이미지(카톡용) ─────────────────────────────────── */
   async function buildPng() {
     const v = values();
     if (!v.name) return toastMsg('업체명을 먼저 넣어 주세요.', true);
+    const m = meta();
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { }
-    const W = 1240, H = 1754;
+    const W = 1080, H = 1350;
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#0e1b2c';
-    g.textAlign = 'center';
-    g.font = '700 46px Pretendard, "Malgun Gothic", sans-serif';
-    g.fillText('광 고 대 행 계 약 서', W / 2, 130);
-    g.font = '400 20px Pretendard, "Malgun Gothic", sans-serif';
-    g.fillStyle = '#7c8a9d';
-    g.fillText('※ 서명 전에 내용을 확인해 주세요.', W / 2, 172);
+    g.fillStyle = '#7cc63f'; g.fillRect(0, 0, W, 16);
 
-    const margin = 96;
-    let y = 250;
+    g.textAlign = 'center';
+    g.fillStyle = '#0e1b2c';
+    g.font = '700 44px Pretendard, "Malgun Gothic", sans-serif';
+    g.fillText('광 고 계 약 서', W / 2, 104);
+    g.font = '500 20px Pretendard, "Malgun Gothic", sans-serif';
+    g.fillStyle = '#7c8a9d';
+    g.fillText(`${m.label} · ${m.product}`, W / 2, 142);
+
+    const margin = 64;
+    let y = 196;
     g.textAlign = 'left';
     const rows = [
-      ['업체명', v.name, '대표자', v.rep],
-      ['연락처', v.phone, '계약금', v.amount.toLocaleString('ko-KR') + '원'],
+      ['상호', v.name, '대표자', v.rep],
+      ['전화번호(매장)', v.phone, '총 광고 대금', v.amount.toLocaleString('ko-KR') + '원'],
       ['주소', v.address, '', ''],
-      ['기간', `${fmtDot(v.start)} ~ ${fmtDot(v.end)} (${v.months}개월)`, '', ''],
+      ['계약 기간', `${fmtDot(v.start)} ~ ${fmtDot(v.end)}`, '', ''],
+      ['대금 결제일', fmtDot(v.payDate), '', ''],
     ];
-    g.strokeStyle = '#d7dfe9'; g.lineWidth = 2;
     rows.forEach(([k1, v1, k2, v2]) => {
-      g.strokeRect(margin, y, W - margin * 2, 62);
-      if (k2) g.strokeRect(margin + 620, y, 2, 62);
-      g.fillStyle = '#7c8a9d'; g.font = '600 20px Pretendard, sans-serif';
-      g.fillText(k1, margin + 18, y + 38);
-      g.fillStyle = '#0e1b2c'; g.font = '500 21px Pretendard, sans-serif';
-      g.fillText(v1 || '—', margin + 120, y + 38);
+      g.fillStyle = '#f6f8fb'; g.fillRect(margin, y, 140, 54);
+      g.strokeStyle = '#dfe6ef'; g.lineWidth = 1;
+      g.strokeRect(margin, y, W - margin * 2, 54);
+      g.fillStyle = '#64748b'; g.font = '600 19px Pretendard, sans-serif';
+      g.fillText(k1, margin + 14, y + 34);
+      g.fillStyle = '#0e1b2c'; g.font = '600 21px Pretendard, sans-serif';
+      g.fillText(String(v1 || '—'), margin + 156, y + 34);
       if (k2) {
-        g.fillStyle = '#7c8a9d'; g.font = '600 20px Pretendard, sans-serif';
-        g.fillText(k2, margin + 640, y + 38);
-        g.fillStyle = '#0e1b2c'; g.font = '500 21px Pretendard, sans-serif';
-        g.fillText(v2 || '—', margin + 740, y + 38);
+        g.fillStyle = '#64748b'; g.font = '600 19px Pretendard, sans-serif';
+        g.fillText(k2, margin + 560, y + 34);
+        g.fillStyle = '#0e1b2c'; g.font = '600 21px Pretendard, sans-serif';
+        g.fillText(String(v2 || '—'), margin + 700, y + 34);
       }
-      y += 62;
+      y += 54;
     });
 
-    y += 54;
-    g.fillStyle = '#39485c';
+    y += 34;
+    g.fillStyle = '#0e1b2c'; g.font = '700 21px Pretendard, sans-serif';
+    g.fillText('서비스 범위', margin, y);
+    y += 30;
     g.font = '400 18px Pretendard, sans-serif';
-    y = wrap(g, '위 업체(이하 “갑”)와 (주)본질을 더하다(이하 “을”)는 온라인 마케팅 업무 위탁에 관하여 다음과 같이 계약한다.', margin, y, W - margin * 2, 30);
-    y += 24;
-    CLAUSES.forEach(([title, body]) => {
-      g.fillStyle = '#0e1b2c'; g.font = '700 19px Pretendard, sans-serif';
-      y = wrap(g, title, margin, y, W - margin * 2, 28);
-      g.fillStyle = '#39485c'; g.font = '400 18px Pretendard, sans-serif';
-      y = wrap(g, fill(body, v), margin, y + 4, W - margin * 2, 28) + 18;
-    });
+    g.fillStyle = '#39485c';
+    m.services.forEach(s => { y = wrap(g, s, margin, y, W - margin * 2, 27) + 6; });
 
-    y = Math.max(y + 40, H - 300);
+    y = Math.max(y + 30, H - 210);
     g.fillStyle = '#0e1b2c'; g.font = '600 19px Pretendard, sans-serif';
-    g.fillText(`계약일: ${fmtDot(v.signDate)}`, margin, y);
-    y += 46;
-    g.fillText(`“갑” ${v.signName}   ____________________   (서명 또는 인)`, margin, y);
+    const [yy, mm, dd] = (v.signDate || today()).split('-');
+    g.fillText(`${yy}년   ${Number(mm)}월   ${Number(dd)}일`, margin, y);
     y += 40;
-    g.fillText('“을” (주)본질을 더하다  윤승일 팀장   ____________________   (서명 또는 인)', margin, y);
+    g.fillText(`“갑” ${v.name}   ________________   (서명 또는 인)`, margin, y);
+    y += 36;
+    g.fillText('“을” ㈜본질을더하다   ________________   (서명 또는 인)', margin, y);
 
     c.toBlob(blob => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = fileName(v) + '.png';
-      document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 3000);
-      toastMsg('계약서 PNG를 내려받았습니다. 카톡으로 바로 보낼 수 있습니다.');
+      download(blob, fileName(v) + '_요약.png');
+      toastMsg('계약 요약 이미지를 내려받았습니다. 카톡으로 바로 보낼 수 있습니다.');
     }, 'image/png');
   }
 
@@ -221,45 +432,50 @@
     return y;
   }
 
-  /* ── 인쇄 ────────────────────────────────────────────────── */
+  /* ── 요약 인쇄 ───────────────────────────────────────────── */
   function printSheet() {
     const v = values();
     if (!v.name) return toastMsg('업체명을 먼저 넣어 주세요.', true);
+    const m = meta();
     const w = window.open('', '_blank', 'width=900,height=1100');
     if (!w) return toastMsg('팝업이 막혔습니다. 브라우저 주소창 옆 팝업 허용을 켜 주세요.', true);
+    const [yy, mm, dd] = (v.signDate || today()).split('-');
     const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(fileName(v))}</title>
 <style>
 @page{size:A4;margin:18mm}
-body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#111;font-size:12pt;line-height:1.7;margin:0}
-h1{font-size:24pt;text-align:center;letter-spacing:6px;margin:0 0 6mm}
-.note{text-align:center;color:#777;font-size:9pt;margin-bottom:10mm}
-table{width:100%;border-collapse:collapse;margin-bottom:8mm}
+body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#111;font-size:11.5pt;line-height:1.7;margin:0}
+h1{font-size:23pt;text-align:center;letter-spacing:6px;margin:0 0 4mm}
+.note{text-align:center;color:#777;font-size:9.5pt;margin-bottom:8mm}
+table{width:100%;border-collapse:collapse;margin-bottom:6mm}
 th,td{border:1px solid #bbb;padding:2.4mm 3mm;text-align:left;font-size:10.5pt}
-th{background:#f4f6f9;width:22mm;color:#555;font-weight:600}
-.cl{margin:0 0 4mm}.cl b{display:block;margin-bottom:1mm}
-.sign{margin-top:14mm}.sign div{margin-bottom:6mm}
+th{background:#f4f6f9;width:30mm;color:#555;font-weight:600}
+.svc{margin:0 0 6mm;font-size:10.5pt}
+.svc div{margin-bottom:1.2mm}
+.sign{margin-top:12mm}.sign div{margin-bottom:6mm}
 </style></head><body>
-<h1>광 고 대 행 계 약 서</h1>
-<div class="note">※ 서명 전에 내용을 확인해 주세요.</div>
+<h1>광 고 계 약 서</h1>
+<div class="note">${esc(m.label)} · ${esc(m.product)} — 서명 전에 내용을 확인해 주세요.</div>
 <table>
-<tr><th>업체명</th><td>${esc(v.name)}</td><th>대표자</th><td>${esc(v.rep)}</td></tr>
-<tr><th>연락처</th><td>${esc(v.phone)}</td><th>계약금</th><td>${v.amount.toLocaleString('ko-KR')}원</td></tr>
+<tr><th>상호</th><td>${esc(v.name)}</td><th>대표자</th><td>${esc(v.rep)}</td></tr>
 <tr><th>주소</th><td colspan="3">${esc(v.address)}</td></tr>
-<tr><th>기간</th><td colspan="3">${fmtDot(v.start)} ~ ${fmtDot(v.end)} (${v.months}개월)</td></tr>
+<tr><th>전화번호(매장)</th><td colspan="3">${esc(v.phone)}</td></tr>
+<tr><th>계약 기간</th><td colspan="3">${fmtDot(v.start)} ~ ${fmtDot(v.end)} (${esc(v.slotLabel)})</td></tr>
+<tr><th>총 광고 대금</th><td colspan="3">${v.amount.toLocaleString('ko-KR')}원 (VAT 포함)</td></tr>
+<tr><th>대금 결제일</th><td colspan="3">${fmtDot(v.payDate)}</td></tr>
 </table>
-<p>위 업체(이하 “갑”)와 (주)본질을 더하다(이하 “을”)는 온라인 마케팅 업무 위탁에 관하여 다음과 같이 계약한다.</p>
-${CLAUSES.map(([t, b]) => `<div class="cl"><b>${esc(t)}</b>${esc(fill(b, v))}</div>`).join('')}
+<div class="svc"><b>서비스 범위</b>${m.services.map(x => `<div>${esc(x)}</div>`).join('')}</div>
 <div class="sign">
-<div>계약일: ${fmtDot(v.signDate)}</div>
-<div>“갑” ${esc(v.signName)}  ____________________  (서명 또는 인)</div>
-<div>“을” (주)본질을 더하다  윤승일 팀장  ____________________  (서명 또는 인)</div>
+<div>${yy}년   ${Number(mm)}월   ${Number(dd)}일</div>
+<div>“갑” ${esc(v.name)}  ____________________  (서명 또는 인)</div>
+<div>“을” ㈜본질을더하다  ____________________  (서명 또는 인)</div>
 </div>
+<p style="font-size:9.5pt;color:#777">※ 실제 계약서는 '계약서' 화면에서 회사 양식(.hwp)으로 만들어 주세요. 이 출력물은 계약 조건 요약입니다.</p>
 <script>window.onload=()=>{setTimeout(()=>window.print(),300)}<\/script>
 </body></html>`;
     w.document.open(); w.document.write(html); w.document.close();
   }
 
-  /* ── 원장 ───────────────────────────────────────────────── */
+  /* ── 계약 원장 ───────────────────────────────────────────── */
   function addLedger() {
     const v = values();
     if (!v.name) return toastMsg('업체명을 먼저 넣어 주세요.', true);
@@ -268,11 +484,11 @@ ${CLAUSES.map(([t, b]) => `<div class="cl"><b>${esc(t)}</b>${esc(fill(b, v))}</d
     const res = App.zz.ledger.add({
       name: v.name, months: v.months, day: v.signDate,
       id: client ? client.id : v.name, manager: client ? client.manager : v.rep,
-      amount: AMOUNT,
+      amount: v.amount,
     });
     if (res.duplicate) return toastMsg('이번 달에 이미 등록된 업체입니다.', true);
     if (!res.ok) return toastMsg('계약 원장에 저장하지 못했습니다.', true);
-    toastMsg(`${v.name} · ${v.months}개월 계약을 원장에 등록했습니다. 짱구가 자랍니다.`);
+    toastMsg(`${v.name} · ${v.slotLabel} 계약을 원장에 등록했습니다. 짱구가 자랍니다.`);
   }
 
   /* ── 화면 ───────────────────────────────────────────────── */
@@ -282,37 +498,63 @@ ${CLAUSES.map(([t, b]) => `<div class="cl"><b>${esc(t)}</b>${esc(fill(b, v))}</d
     $('#ctRep').value = client.manager || '';
     $('#ctPhone').value = App.mobile(client) || client.phone || '';
     $('#ctAddress').value = client.address || '';
-    $('#ctSignName').value = client.name || '';
     if (!$('#ctStart').value) $('#ctStart').value = today();
     if (!$('#ctSign').value) $('#ctSign').value = today();
+    if (!$('#ctPayDate').value) $('#ctPayDate').value = $('#ctStart').value || today();
     syncEnd();
     renderPreview();
   }
 
   function syncEnd() {
-    const months = Number($('#ctMonths').value || 6);
+    const m = meta();
     const start = $('#ctStart').value || today();
-    const end = addMonths(start, months);
     const el = $('#ctEnd');
-    if (el) el.value = end;
+    if (el) el.value = addMonths(start, m.months);
+  }
+
+  function onSlotChange() {
+    const m = meta();
+    const el = $('#ctAmount');
+    if (el) el.value = m.amount;
+    syncEnd();
+    renderPreview();
   }
 
   function init() {
-    ['ctName', 'ctRep', 'ctPhone', 'ctAddress', 'ctAmount', 'ctSignName', 'ctStart', 'ctSign', 'ctMonths']
-      .forEach(id => { const el = $('#' + id); if (el) el.addEventListener('input', () => { if (id === 'ctMonths' || id === 'ctStart') syncEnd(); renderPreview(); }); });
-    if ($('#ctStart') && !$('#ctStart').value) {
+    ['ctName', 'ctRep', 'ctPhone', 'ctAddress', 'ctAmount', 'ctStart', 'ctEnd', 'ctSign', 'ctPayDate']
+      .forEach(id => {
+        const el = $('#' + id);
+        if (!el) return;
+        el.addEventListener('input', () => {
+          if (id === 'ctStart' || id === 'ctEnd') syncEnd();
+          if (id === 'ctStart' && $('#ctPayDate') && !$('#ctPayDate').dataset.touched) $('#ctPayDate').value = $('#ctStart').value;
+          renderPreview();
+        });
+      });
+    const pay = $('#ctPayDate');
+    if (pay) pay.addEventListener('change', () => { pay.dataset.touched = '1'; renderPreview(); });
+    const sel = $('#ctMonths');
+    if (sel) sel.addEventListener('change', onSlotChange);
+
+    if (!$('#ctStart').value) {
       $('#ctStart').value = today();
       $('#ctSign').value = today();
+      $('#ctPayDate').value = today();
       syncEnd();
     }
-    if ($('#ctBuild')) $('#ctBuild').onclick = () => buildHwp(false);
-    if ($('#ctSaveServer')) $('#ctSaveServer').onclick = () => buildHwp(true);
+    if ($('#ctFill')) $('#ctFill').onclick = () => fillHwp(false);
+    if ($('#ctFillOpen')) $('#ctFillOpen').onclick = () => fillHwp(true);
+    if ($('#ctDocx')) $('#ctDocx').onclick = buildDocx;
     if ($('#ctPng')) $('#ctPng').onclick = buildPng;
     if ($('#ctPrint')) $('#ctPrint').onclick = printSheet;
     if ($('#ctLedger')) $('#ctLedger').onclick = addLedger;
+    loadTemplates(true);
     renderPreview();
   }
 
   document.addEventListener('DOMContentLoaded', init);
-  App.register('contract', { render: () => { renderPreview(); }, prefill });
+  App.register('contract', {
+    render: () => { loadTemplates(true); renderPreview(); },
+    prefill,
+  });
 })();

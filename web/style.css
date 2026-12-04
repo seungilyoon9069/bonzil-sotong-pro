@@ -417,10 +417,12 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
 .fee-note{font-size:10.5px;color:var(--faint);line-height:1.6;margin-top:10px}
 .fee-foot{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
 
-/* ── 드로어 */
-.overlay{position:fixed;inset:0;background:rgba(9,20,38,.42);backdrop-filter:blur(2px);z-index:960;animation:fade .15s}
+/* ── 드로어 ─
+   업체 상세를 열어도 왼쪽 통화 인폼이 흐려지지 않게: 배경 흐림·어둡게 없음.
+   (바깥을 누르면 그대로 닫힌다 — .overlay 는 클릭만 받는다) */
+.overlay{position:fixed;inset:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;z-index:960;animation:fade .15s}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);background:#fff;z-index:980;display:flex;flex-direction:column;
-  box-shadow:-24px 0 60px -30px rgba(9,20,38,.6);animation:slide .22s cubic-bezier(.2,.7,.3,1)}
+  box-shadow:-24px 0 60px -30px rgba(9,20,38,.45),-1px 0 0 rgba(15,23,42,.06);animation:slide .22s cubic-bezier(.2,.7,.3,1)}
 @keyframes slide{from{transform:translateX(30px);opacity:.4}to{transform:none;opacity:1}}
 .drawer-head{display:flex;justify-content:space-between;gap:12px;padding:20px 22px 14px;border-bottom:1px solid var(--line-2)}
 .drawer-badges{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
@@ -815,8 +817,36 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
 .ct-clauses{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:8px}
 .ct-clauses li{font-size:11.5px;line-height:1.65;color:var(--ink-2)}
 .ct-clauses b{display:block;color:var(--ink);font-size:11.5px}
-.ct-sign{margin-top:18px;padding-top:12px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:8px;font-size:11.5px;color:var(--ink-2)}
+.ct-sign{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:8px;font-size:11.5px;color:var(--ink-2)}
 .ct-sign span{color:var(--faint);font-size:10.5px}
+
+/* 계약서 — 회사 양식(.hwp) 등록 */
+.ct-tpl{margin:16px 18px 0;border:1px solid var(--line);border-radius:12px;background:#fbfcfe;padding:14px 14px 6px}
+.ct-tpl-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.ct-tpl-head b{font-size:13px}
+.ct-tpl-head span{font-size:11px;color:var(--faint)}
+.ct-tpl-rows{display:flex;flex-direction:column;gap:6px}
+.ct-tpl-row{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"label" "mid" "acts";
+  gap:3px;padding:8px 10px;border:1px solid var(--line-2);border-radius:9px;background:#fff}
+.ct-tpl-label{grid-area:label;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:700}
+.ct-tpl-mid{grid-area:mid;min-width:0;font-size:11.5px;color:var(--ink-2)}
+.ct-tpl-file{display:block;color:var(--faint);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-tpl-hint{color:var(--faint);font-size:10.5px}
+.ct-tpl-note{color:#b45309;font-size:10.5px;margin-top:2px}
+.ct-tpl-state{display:inline-block;padding:1px 7px;border-radius:20px;font-size:10.5px;font-weight:700;margin-right:4px}
+.ct-tpl-state.none{background:#eef1f6;color:#77839a}
+.ct-tpl-state.ok{background:#e7f6e2;color:#3d7a1f}
+.ct-tpl-state.warn{background:#fff4e0;color:#a15c00}
+.ct-tpl-acts{grid-area:acts;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-start;margin-top:3px}
+.ct-tpl-acts .ghost.small,.ct-tpl-acts .danger.small{height:26px;font-size:11px;padding:0 8px}
+
+/* 미리보기 상단 상태 배지 */
+.ct-badge{display:block;margin:0 0 14px;padding:8px 11px;border-radius:9px;font-size:11.5px;font-weight:600;line-height:1.45}
+.ct-badge.ok{background:#e9f7e4;color:#3a7a1e;border:1px solid #cdeac2}
+.ct-badge.warn{background:#fff5e3;color:#9a5b00;border:1px solid #f3ddb6}
+.ct-svc{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--ink-2);line-height:1.55}
+.ct-own{margin-top:4px;padding-top:10px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--ink-2)}
+.ct-own b{color:var(--ink)}
 
 /* ── 알림 */
 .alert-host{position:fixed;right:22px;bottom:120px;z-index:1100;display:flex;flex-direction:column;gap:8px;max-width:400px}
@@ -869,6 +899,7 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
   .home-main{grid-column:2}
   .side-col{grid-column:2}
   .ct-grid{grid-template-columns:1fr}
+  .ct-tpl-row{gap:4px}
 }
 @media(max-width:780px){
   .work-grid{grid-template-columns:1fr}

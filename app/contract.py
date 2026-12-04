@@ -1,17 +1,29 @@
-"""계약서 초안(.docx) 만들기.
+"""계약서 — 회사 .hwp 양식 보관/채우기 + 초안(.docx) 만들기.
 
-한글(HWP) 원본 양식 3·6·12개월은 기존 소통달력 안의 HWP 편집 라이브러리에
-의존해 이번 빌드에 넣지 않았다. 대신 같은 내용을 담은 .docx 초안을 만들어
-한글에서 열어 서명·날인만 하면 되게 한다. (금액·기간은 계약 원장과 같은 값)
+- 사장님이 직접 등록한 회사 계약서(.hwp)는 data/contract-templates/{기간}.hwp 로
+  이 PC에만 보관한다(자동 업데이트가 건드리지 않는 폴더). 공개 저장소·zip 에는
+  절대 넣지 않는다.
+- 등록된 양식이 있으면 app/hwp_fill.py 가 그 양식 안의 값만 바꿔 실제 계약서를
+  만든다. 등록된 양식이 없을 때만 .docx 초안을 쓴다.
 """
 from __future__ import annotations
 
+import base64
 import io
 import zipfile
-from datetime import date
+from datetime import date, datetime
+from pathlib import Path
 from xml.sax.saxutils import escape
 
+from . import config, hwp_fill
+
 CONTRACT_AMOUNT = 600_000
+TEMPLATE_DIR = config.DATA / "contract-templates"
+SLOTS = hwp_fill.SLOTS
+SLOT_LABELS = hwp_fill.SLOT_LABELS
+DEFAULT_AMOUNTS = hwp_fill.DEFAULT_AMOUNTS
+DEFAULT_MONTHS = hwp_fill.DEFAULT_MONTHS
+HwpError = hwp_fill.HwpError
 
 CLAUSES = [
     ("제1조 (목적)",
@@ -112,3 +124,172 @@ def build_docx(company: str, rep: str, address: str, phone: str, months: int,
 def filename(company: str, months: int) -> str:
     safe = "".join(ch for ch in (company or "업체") if ch not in '\\/:*?"<>|').strip()[:40] or "업체"
     return f"{safe}_{months}개월_광고계약서_초안.docx"
+
+
+# ══════════════════════════════════════════════════════════════
+#  회사 계약서 양식(.hwp) 보관 / 채우기
+# ══════════════════════════════════════════════════════════════
+def template_dir() -> Path:
+    TEMPLATE_DIR.mkdir(parents=True, exist_ok=True)
+    return TEMPLATE_DIR
+
+
+def template_path(slot: str) -> Path:
+    return template_dir() / f"{hwp_fill.norm_slot(slot)}.hwp"
+
+
+def _meta_path(slot: str) -> Path:
+    return template_dir() / f"{hwp_fill.norm_slot(slot)}.json"
+
+
+def _read_meta(slot: str) -> dict:
+    try:
+        import json
+        data = json.loads(_meta_path(slot).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_meta(slot: str, info: dict) -> None:
+    import json
+    try:
+        _meta_path(slot).write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _template_info(slot: str) -> dict:
+    p = template_path(slot)
+    if not p.is_file():
+        return {"registered": False}
+    meta = _read_meta(slot)
+    info = {"registered": True, "name": meta.get("name") or p.name, "size": p.stat().st_size,
+            "saved": datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
+            "fillable": False, "missing": [], "note": ""}
+    try:
+        got = hwp_fill.inspect(p)
+        info.update({"fillable": got.get("fillable", False), "missing": got.get("missing", [])})
+        if not got.get("fillable"):
+            info["note"] = "이 양식에서 찾지 못한 칸: " + ", ".join(got.get("missing", []))
+    except Exception as e:  # 파일이 깨졌거나 한글 문서가 아님
+        info["note"] = str(e)
+    return info
+
+
+def templates_state() -> dict:
+    rows = []
+    for s in SLOTS:
+        rows.append({"slot": s, "label": SLOT_LABELS[s], "amount": DEFAULT_AMOUNTS[s],
+                     "months": DEFAULT_MONTHS[s], "template": _template_info(s)})
+    return {"slots": rows, "dir": str(template_dir())}
+
+
+def save_template(slot: str, data: bytes, filename: str = "") -> dict:
+    if not data:
+        raise HwpError("양식 파일이 비어 있습니다.")
+    if data[:4] == b"PK\x03\x04":
+        raise HwpError("한글 2014 이후 .hwpx 말고 한글 .hwp(HWP 5.x) 양식을 등록해 주세요.")
+    if data[:8] != b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        raise HwpError("한글 문서(.hwp)가 아닙니다. 한글에서 '다른 이름으로 저장 → 한글 문서(*.hwp)'로 저장한 파일을 등록해 주세요.")
+    s = hwp_fill.norm_slot(slot)
+    info = hwp_fill.inspect_bytes(data)
+    p = template_path(s)
+    backup = None
+    if p.exists():
+        backup = p.with_name(f"{s}.prev.hwp")
+        try:
+            backup.write_bytes(p.read_bytes())
+        except Exception:
+            backup = None
+    p.write_bytes(data)
+    _write_meta(s, {"name": filename or p.name, "saved": datetime.now().strftime("%Y-%m-%d %H:%M")})
+    return {"slot": s, "label": SLOT_LABELS[s], "name": filename or p.name,
+            "size": len(data), "fillable": info.get("fillable", False),
+            "missing": info.get("missing", []), "template": _template_info(s)}
+
+
+def delete_template(slot: str) -> dict:
+    s = hwp_fill.norm_slot(slot)
+    p = template_path(s)
+    if p.exists():
+        p.unlink()
+    prev = template_dir() / f"{s}.prev.hwp"
+    if prev.exists():
+        prev.unlink()
+    meta = _meta_path(s)
+    if meta.exists():
+        meta.unlink()
+    return templates_state()
+
+
+def restore_template(slot: str) -> dict:
+    s = hwp_fill.norm_slot(slot)
+    prev = template_dir() / f"{s}.prev.hwp"
+    if not prev.exists():
+        raise HwpError("되돌릴 이전 양식이 없습니다.")
+    template_path(s).write_bytes(prev.read_bytes())
+    return templates_state()
+
+
+def _safe_name(text: str, limit: int = 40) -> str:
+    return "".join(ch for ch in (text or "") if ch not in '\\\\/:*?"<>|').strip()[:limit]
+
+
+def fill(slot: str, values: dict, folder: Path | None = None) -> dict:
+    """등록된 회사 양식(.hwp)에 값을 채워 output/contracts 에 저장한다."""
+    s = hwp_fill.norm_slot(slot)
+    tpl = template_path(s)
+    if not tpl.is_file():
+        raise HwpError("이 기간의 회사 양식(.hwp)이 아직 등록되지 않았습니다. '내 회사 계약서 양식 등록'에서 먼저 올려 주세요.")
+    vals = dict(values or {})
+    start = vals.get("start") or ""
+    end = vals.get("end") or ""
+    amount = int(vals.get("amount") or DEFAULT_AMOUNTS[s])
+    pay = vals.get("pay_date") or start
+    sign = vals.get("sign_date") or start
+    payload = {
+        "company": str(vals.get("company") or "").strip(),
+        "rep": str(vals.get("rep") or "").strip(),
+        "address": str(vals.get("address") or "").strip(),
+        "phone": str(vals.get("phone") or "").strip(),
+        "period": _period_text(start, end),
+        "amount": f"{amount:,}원",
+        "pay_date": _dot(pay),
+        "sign_date": sign,
+        "own_company": config.get("COMPANY", "(주)본질을 더하다"),
+    }
+    if not payload["company"]:
+        raise HwpError("업체명을 먼저 넣어 주세요.")
+    folder = folder or (config.OUTPUT / "contracts")
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"{_safe_name(payload['company']) or '업체'}_{SLOT_LABELS[s]}_광고계약서.hwp"
+    target = folder / name
+    n = 2
+    while target.exists():
+        target = folder / f"{Path(name).stem}({n}).hwp"
+        n += 1
+    res = hwp_fill.fill_hwp(tpl, target, payload)
+    res.update({"name": target.name, "slot": s, "label": SLOT_LABELS[s]})
+    return res
+
+
+def _dot(text: str) -> str:
+    t = str(text or "").strip()
+    if len(t) >= 10 and t[4] == "-":
+        return t[:10].replace("-", ".")
+    return t
+
+
+def _period_text(start: str, end: str) -> str:
+    a, b = _dot(start), _dot(end)
+    if a and b:
+        return f"{a} ~ {b}"
+    return b or a
+
+
+def read_hwp_data(raw_b64: str) -> bytes:
+    try:
+        return base64.b64decode(str(raw_b64 or ""), validate=False)
+    except Exception as exc:
+        raise HwpError("양식 파일을 읽지 못했습니다.") from exc

@@ -628,45 +628,70 @@
     <section class="page hidden" id="page-contract">
       <div class="ct-grid">
         <section class="card form-card">
-          <div class="card-head"><h3>계약서 작성</h3><span class="muted">기존 소통달력 HWP 양식 · 3·6·12개월</span></div>
+          <div class="card-head"><h3>계약서 작성</h3><span class="muted" id="ctMode">회사 양식(.hwp)으로 저장됩니다</span></div>
           <div class="form-grid">
             <label>업체명 <span class="req">필수</span><input id="ctName" list="firmNames" placeholder="예: 라메르펜션" autocomplete="off"></label>
             <label>대표자<input id="ctRep" placeholder="예: 김성호"></label>
-            <label>연락처<input id="ctPhone" placeholder="0507-0000-0000"></label>
-            <label>계약 기간<select id="ctMonths"><option value="3">3개월</option><option value="6" selected>6개월</option><option value="12">12개월</option></select></label>
+            <label>연락처 (매장)<input id="ctPhone" placeholder="0507-0000-0000"></label>
+            <label>계약 기간<select id="ctMonths">
+              <option value="1">1개월</option>
+              <option value="3">3개월</option>
+              <option value="6" selected>6개월</option>
+              <option value="12">12개월</option>
+              <option value="renew3">재계약 3개월</option>
+            </select></label>
             <label class="span2">업체 주소<input id="ctAddress" placeholder="예: 강원 홍천군 서면 마곡길 12"></label>
             <label>시작일<input id="ctStart" type="date"></label>
             <label>종료일<input id="ctEnd" type="date"></label>
-            <label>계약금 (원)<input id="ctAmount" type="number" step="10000" value="600000"></label>
+            <label>총 광고 대금 (원)<input id="ctAmount" type="number" step="10000" value="1584000"></label>
+            <label>대금 결제일<input id="ctPayDate" type="date"></label>
             <label>서명일<input id="ctSign" type="date"></label>
-            <label class="span2">마지막 장 업체명 <span class="opt">서명란에 들어갑니다</span><input id="ctSignName" placeholder="비우면 업체명과 같게"></label>
           </div>
           <div class="btn-row wrap">
-            <button type="button" class="primary" id="ctBuild">한글 계약서 (.hwp) 받기</button>
-            <button type="button" class="ghost" id="ctSaveServer">output\contracts 에 저장</button>
-            <button type="button" class="ghost" id="ctPng">🖼️ 이미지(PNG)</button>
-            <button type="button" class="ghost" id="ctPrint">🖨️ 인쇄</button>
+            <button type="button" class="primary" id="ctFill">회사 양식(.hwp)으로 계약서 만들기</button>
+            <button type="button" class="ghost" id="ctFillOpen">만들고 한글로 열기</button>
+            <button type="button" class="ghost" id="ctDocx">초안(.docx)</button>
+            <button type="button" class="ghost" id="ctPng">🖼️ 요약 이미지(PNG)</button>
+            <button type="button" class="ghost" id="ctPrint">🖨️ 요약 인쇄</button>
             <button type="button" class="accent" id="ctLedger">계약 원장에 등록</button>
           </div>
-          <p class="fine" id="ctMsg">값을 채우고 버튼을 누르면 원본 양식에 값만 바꿔 넣습니다. 한글에서 열어 확인·서명하세요.</p>
+          <p class="fine" id="ctMsg">값을 채우고 버튼을 누르면 등록한 회사 양식(.hwp)의 빈칸만 채워 저장합니다. 서식·조항·도장은 원본 그대로입니다.</p>
+
+          <div class="ct-tpl">
+            <div class="ct-tpl-head">
+              <b>내 회사 계약서 양식 등록 (.hwp)</b>
+              <span>이 PC에만 저장 · 자동 업데이트해도 그대로 유지</span>
+            </div>
+            <div class="ct-tpl-rows" id="ctTplRows"></div>
+            <p class="fine">한글에서 <b>다른 이름으로 저장 → 한글 문서(*.hwp)</b> 로 저장한 양식을 올려 주세요. 기간마다 다른 양식(1개월·3개월·6개월·12개월·재계약 3개월)을 따로 등록할 수 있습니다. 양식 파일은 공개 저장소·배포 zip 에 절대 올라가지 않습니다.</p>
+          </div>
         </section>
 
         <section class="card ct-preview-card">
-          <div class="card-head"><h3>미리보기</h3><span class="muted">계약서에 들어갈 값</span></div>
+          <div class="card-head"><h3>미리보기</h3><span class="muted" id="ctPreviewNote">계약서에 들어갈 값</span></div>
           <div class="ct-sheet" id="ctSheet">
-            <div class="ct-kicker">광 고 대 행 계 약 서</div>
+            <div class="ct-badge" id="ctBadge">등록된 회사 양식(.hwp)으로 저장됩니다</div>
+            <div class="ct-kicker">광 고 계 약 서</div>
             <table class="ct-table">
               <tbody>
-                <tr><th>업체명</th><td id="ctvName">—</td><th>대표자</th><td id="ctvRep">—</td></tr>
-                <tr><th>연락처</th><td id="ctvPhone">—</td><th>계약금</th><td id="ctvAmount">—</td></tr>
+                <tr><th>광고주<br>상호</th><td id="ctvName">—</td><th>대표자</th><td id="ctvRep">—</td></tr>
                 <tr><th>주소</th><td colspan="3" id="ctvAddress">—</td></tr>
-                <tr><th>기간</th><td colspan="3" id="ctvPeriod">—</td></tr>
+                <tr><th>전화번호<br>(매장)</th><td colspan="3" id="ctvPhone">—</td></tr>
+                <tr><th>상품명</th><td colspan="3" id="ctvProduct">—</td></tr>
+                <tr><th>서비스<br>범위</th><td colspan="3"><div class="ct-svc" id="ctvServices"></div></td></tr>
+                <tr><th>계약 기간</th><td colspan="3" id="ctvPeriod">—</td></tr>
+                <tr><th>총 광고 대금</th><td colspan="3" id="ctvAmount">—</td></tr>
+                <tr><th>대금 결제일</th><td colspan="3" id="ctvPay">—</td></tr>
               </tbody>
             </table>
-            <ol class="ct-clauses" id="ctClauses"></ol>
+            <div class="ct-own">
+              <div><b>광고사 (을)</b> <span id="ctvOwn">㈜본질을더하다</span></div>
+              <div class="muted">위와 같이 계약을 체결하고, 계약 당사자들은 각자의 서명 또는 날인한다.</div>
+            </div>
             <div class="ct-sign">
-              <div>“갑” <b id="ctvSignName">—</b> <span>(서명 또는 인)</span></div>
-              <div>“을” (주)본질을 더하다 · 윤승일 팀장 <span>(서명 또는 인)</span></div>
+              <div id="ctvSignDate">2026년   00월   00일</div>
+              <div>“갑” <b id="ctvSignName">—</b> <span>대표자 ________________ (서명 또는 인)</span></div>
+              <div>“을” <b>㈜본질을더하다</b> <span>대표자 ________________ (서명 또는 인)</span></div>
             </div>
           </div>
         </section>

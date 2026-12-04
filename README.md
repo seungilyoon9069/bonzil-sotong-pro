@@ -23,7 +23,8 @@
 | `app/briefing.py` | 펜션 영업 브리핑 엔진 (사실 자료 + 4전문가 기준 + Gemini/복붙) |
 | `app/live.py` | 실시간 지역 브리핑 (Google News RSS · Open-Meteo/wttr.in · 지역 업체 매칭) |
 | `app/clients.py` | 원본 메모 → 업체 목록(서버 쪽 가벼운 해석) |
-| `app/contract.py` | 계약서 초안(.docx) — HWP는 화면(contract-hwp.js)에서 생성 |
+| `app/contract.py` | 계약서 — 회사 .hwp 양식 보관/채우기(data/contract-templates) · 초안(.docx) |
+| `app/hwp_fill.py` | 한글(HWP 5.x) 양식 채우기 — OLE2 컨테이너 읽기/쓰기 + PARA_TEXT 치환 (표준 라이브러리만) |
 | `app/reply.py` | 카톡 답장 초안 (kakao-reply-manual.md + 서명 규칙) |
 | `app/llm.py` | Gemini 호출 (.env → 기존 소통달력 DPAPI 키 순서) |
 | `app/studio.py` | `%LOCALAPPDATA%\BonjilDailyContactsTeam` 탐색, 파일/폴더 선택, 클립보드 |
@@ -36,7 +37,7 @@
 | `web/analyze.js` | 기존 `analyze()` 파서 1:1 이식(브라우저에서 직접 실행) |
 | `web/zz.js` | 짱구 캐릭터(0~12단계 스프라이트) · 계약 원장 · 짱구 비서 모달 |
 | `web/alerts.js` | 재통·오늘 할 일 알림 (Notification API + 화면 배너 + 소리) |
-| `web/contract.js` · `web/contract-hwp.js` · `web/contract-templates.js` | HWP 계약서(3·6·12개월) 생성 · PNG · 인쇄 |
+| `web/contract.js` · `web/contract-hwp.js` · `web/contract-templates.js` | 계약서 화면(양식 등록·미리보기·원장) · 기본 HWP 양식(3·6·12개월) · 요약 PNG |
 | `assets/zz/` | 캐릭터 스프라이트(기존 소통달력 내장 시트에서 추출) + manifest |
 | `web/core.js` … | SPA 모듈 (홈·달력·짱구비서·진단·발송·수수료·설정) |
 

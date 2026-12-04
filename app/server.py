@@ -136,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
             ctype = "application/javascript; charset=utf-8"
         elif path.suffix.lower() in (".css",):
             ctype = "text/css; charset=utf-8"
+        elif path.suffix.lower() in (".hwp", ".hwpx"):
+            ctype = "application/x-hwp"
         data = path.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", ctype)
@@ -276,6 +278,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/diag/recent":
             self._json({"ok": True, "items": diag.recent_reports()})
             return
+        if path == "/api/contract/state":
+            self._json({"ok": True, **contract.templates_state(),
+                        "company": config.get("COMPANY", "(주)본질을 더하다")})
+            return
         self._err("없는 주소입니다.", 404)
 
     # ------------------------------------------------------------ POST
@@ -409,6 +415,51 @@ class Handler(BaseHTTPRequestHandler):
             self._bytes(data,
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         contract.filename(str(body.get("company") or ""), months))
+            return
+        # -------------------------------------------------- 회사 .hwp 양식
+        if path == "/api/contract/template/upload":
+            data = contract.read_hwp_data(str(body.get("data") or ""))
+            info = contract.save_template(str(body.get("slot") or ""), data, str(body.get("name") or ""))
+            self._json({"ok": True, **info, **contract.templates_state()})
+            return
+        if path == "/api/contract/template/pick":
+            slot = str(body.get("slot") or "")
+            picked = studio.pick_file("회사 계약서 양식(.hwp) 선택 — " + str(body.get("label") or slot),
+                                      "한글 문서 (*.hwp;*.hwpx)|*.hwp;*.hwpx|모든 파일 (*.*)|*.*")
+            if not picked:
+                self._err("파일 선택이 취소되었습니다.")
+                return
+            p = Path(picked)
+            if not p.is_file():
+                self._err("파일을 찾지 못했습니다.")
+                return
+            if p.stat().st_size > 20 * 1024 * 1024:
+                self._err("20MB가 넘는 파일은 등록할 수 없습니다.")
+                return
+            info = contract.save_template(slot, p.read_bytes(), p.name)
+            self._json({"ok": True, "source": str(p), **info, **contract.templates_state()})
+            return
+        if path == "/api/contract/template/delete":
+            state = contract.delete_template(str(body.get("slot") or ""))
+            self._json({"ok": True, **state})
+            return
+        if path == "/api/contract/template/restore":
+            state = contract.restore_template(str(body.get("slot") or ""))
+            self._json({"ok": True, **state})
+            return
+        if path == "/api/contract/fill":
+            res = contract.fill(str(body.get("slot") or ""), body.get("values") or {})
+            opened = False
+            if body.get("open"):
+                try:
+                    if hasattr(os, "startfile"):
+                        os.startfile(res["path"])  # type: ignore[attr-defined]
+                        opened = True
+                    else:
+                        opened = bool(studio.reveal(res["path"]))
+                except Exception:
+                    opened = False
+            self._json({"ok": True, **res, "opened": opened})
             return
         if path == "/api/contract/save":
             import base64
