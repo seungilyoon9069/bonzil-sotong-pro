@@ -354,69 +354,78 @@
     if (!v.name) return toastMsg('업체명을 먼저 넣어 주세요.', true);
     const m = meta();
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { }
-    const W = 1080, H = 1350;
+    const W = 1080;
+    const draft = document.createElement('canvas');
+    draft.width = W; draft.height = 400;
+    const endY = paintSummary(draft.getContext('2d'), W, v, m, 0);
+    const H = Math.max(760, Math.ceil(endY + 88));
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
-    const g = c.getContext('2d');
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#7cc63f'; g.fillRect(0, 0, W, 16);
+    paintSummary(c.getContext('2d'), W, v, m, H);
+    c.toBlob(blob => {
+      download(blob, fileName(v) + '_요약.png');
+      toastMsg('계약 요약 이미지를 내려받았습니다. 카톡으로 바로 보낼 수 있습니다.');
+    }, 'image/png');
+  }
 
+  function paintSummary(g, W, v, m, H) {
+    if (H) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); g.fillStyle = '#7cc63f'; g.fillRect(0, 0, W, 14); }
     g.textAlign = 'center';
     g.fillStyle = '#0e1b2c';
     g.font = '700 44px Pretendard, "Malgun Gothic", sans-serif';
-    g.fillText('광 고 계 약 서', W / 2, 104);
+    g.fillText('광 고 계 약 서', W / 2, 96);
     g.font = '500 20px Pretendard, "Malgun Gothic", sans-serif';
     g.fillStyle = '#7c8a9d';
-    g.fillText(`${m.label} · ${m.product}`, W / 2, 142);
+    g.fillText(`${m.label} · ${m.product}`, W / 2, 134);
 
     const margin = 64;
-    let y = 196;
+    let y = 184;
     g.textAlign = 'left';
     const rows = [
       ['상호', v.name, '대표자', v.rep],
       ['전화번호(매장)', v.phone, '총 광고 대금', v.amount.toLocaleString('ko-KR') + '원'],
       ['주소', v.address, '', ''],
-      ['계약 기간', `${fmtDot(v.start)} ~ ${fmtDot(v.end)}`, '', ''],
-      ['대금 결제일', fmtDot(v.payDate), '', ''],
+      ['계약 기간', `${fmtDot(v.start)} ~ ${fmtDot(v.end)}`, ''],
+      ['대금 결제일', fmtDot(v.payDate), ''],
     ];
     rows.forEach(([k1, v1, k2, v2]) => {
-      g.fillStyle = '#f6f8fb'; g.fillRect(margin, y, 140, 54);
+      g.fillStyle = '#f6f8fb'; g.fillRect(margin, y, 150, 54);
       g.strokeStyle = '#dfe6ef'; g.lineWidth = 1;
       g.strokeRect(margin, y, W - margin * 2, 54);
       g.fillStyle = '#64748b'; g.font = '600 19px Pretendard, sans-serif';
       g.fillText(k1, margin + 14, y + 34);
       g.fillStyle = '#0e1b2c'; g.font = '600 21px Pretendard, sans-serif';
-      g.fillText(String(v1 || '—'), margin + 156, y + 34);
+      g.fillText(String(v1 || '—'), margin + 166, y + 34);
       if (k2) {
         g.fillStyle = '#64748b'; g.font = '600 19px Pretendard, sans-serif';
-        g.fillText(k2, margin + 560, y + 34);
+        g.fillText(k2, margin + 580, y + 34);
         g.fillStyle = '#0e1b2c'; g.font = '600 21px Pretendard, sans-serif';
-        g.fillText(String(v2 || '—'), margin + 700, y + 34);
+        g.fillText(String(v2 || '—'), margin + 720, y + 34);
       }
       y += 54;
     });
 
-    y += 34;
+    y += 38;
     g.fillStyle = '#0e1b2c'; g.font = '700 21px Pretendard, sans-serif';
     g.fillText('서비스 범위', margin, y);
-    y += 30;
+    y += 32;
     g.font = '400 18px Pretendard, sans-serif';
     g.fillStyle = '#39485c';
     m.services.forEach(s => { y = wrap(g, s, margin, y, W - margin * 2, 27) + 6; });
 
-    y = Math.max(y + 30, H - 210);
+    y += 44;
+    g.strokeStyle = '#e6ebf2'; g.beginPath(); g.moveTo(margin, y - 24); g.lineTo(W - margin, y - 24); g.stroke();
     g.fillStyle = '#0e1b2c'; g.font = '600 19px Pretendard, sans-serif';
     const [yy, mm, dd] = (v.signDate || today()).split('-');
-    g.fillText(`${yy}년   ${Number(mm)}월   ${Number(dd)}일`, margin, y);
-    y += 40;
+    g.fillText(`${yy}년   ${Number(mm)}월   ${Number(dd)}일`, margin, y + 6);
+    y += 46;
     g.fillText(`“갑” ${v.name}   ________________   (서명 또는 인)`, margin, y);
     y += 36;
     g.fillText('“을” ㈜본질을더하다   ________________   (서명 또는 인)', margin, y);
-
-    c.toBlob(blob => {
-      download(blob, fileName(v) + '_요약.png');
-      toastMsg('계약 요약 이미지를 내려받았습니다. 카톡으로 바로 보낼 수 있습니다.');
-    }, 'image/png');
+    y += 44;
+    g.fillStyle = '#9aa6b6'; g.font = '400 15px Pretendard, sans-serif';
+    g.fillText('※ 실제 계약서는 회사 양식(.hwp)으로 만듭니다. 이 이미지는 계약 조건 요약입니다.', margin, y);
+    return y;
   }
 
   function wrap(g, text, x, y, maxWidth, lineHeight) {
