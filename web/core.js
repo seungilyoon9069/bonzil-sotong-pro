@@ -396,6 +396,28 @@
   $('#overlay').onclick = () => App.closeDrawer();
   $('#dwClose').onclick = () => App.closeDrawer();
 
+  /* ── 스킨(테마) 전환 ─────────────────────────────────────── */
+  const THEMES = [
+    { id: 'ivory', label: '아이보리' },
+    { id: 'midnight', label: '미드나잇' },
+    { id: 'classic', label: '클래식' },
+  ];
+  function applyTheme(id) {
+    const t = THEMES.find(x => x.id === id) || THEMES[0];
+    if (t.id === 'ivory') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', t.id);
+    if ($('#themeLabel')) $('#themeLabel').textContent = t.label;
+    try { localStorage.setItem('bonjil-sotong-theme', t.id); } catch (e) { }
+  }
+  applyTheme((() => { try { return localStorage.getItem('bonjil-sotong-theme') || 'ivory'; } catch (e) { return 'ivory'; } })());
+  if ($('#themeBtn')) $('#themeBtn').onclick = () => {
+    const cur = document.documentElement.getAttribute('data-theme') || 'ivory';
+    const idx = THEMES.findIndex(x => x.id === cur);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    applyTheme(next.id);
+    App.toast(`스킨 변경: ${next.label}`);
+  };
+
   document.addEventListener('DOMContentLoaded', App.boot);
   window.addEventListener('hashchange', () => {
     const t = location.hash.replace('#', '');
