@@ -72,7 +72,7 @@
     const y = d.getFullYear() + Math.floor((d.getMonth() + months) / 12);
     const m = (d.getMonth() + months) % 12;
     const day = Math.min(d.getDate(), new Date(y, m + 1, 0).getDate());
-    const end = new Date(y, m, day - 1); // 마지막 날(전날까지)
+    const end = new Date(y, m, day); // 시작일과 같은 날짜로 종료
     return App.util.isoToday(end);
   }
 
@@ -535,7 +535,7 @@ th{background:#f4f6f9;width:30mm;color:#555;font-weight:600}
         const el = $('#' + id);
         if (!el) return;
         el.addEventListener('input', () => {
-          if (id === 'ctStart' || id === 'ctEnd') syncEnd();
+          if (id === 'ctStart') syncEnd();
           if (id === 'ctStart' && $('#ctPayDate') && !$('#ctPayDate').dataset.touched) $('#ctPayDate').value = $('#ctStart').value;
           renderPreview();
         });
