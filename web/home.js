@@ -491,29 +491,40 @@
       cd.classList.toggle('done', done);
     }
 
-    // 최근 소통 메모
-    const last = (c.history || [])[0];
+    // 최근 소통 메모 (최대 3건)
+    const histAll = c.history || [];
+    const recent = histAll.slice(0, 3);
     const lastBox = $('#dwLastMemo');
     if (lastBox) {
-      lastBox.innerHTML = last
-        ? `<div class="lm-head"><b>최근 소통 메모</b><span>${esc((last.day || '').replace(/-/g, '.'))}</span>
-             <button type="button" data-lm="edit">수정</button><button type="button" data-lm="del">삭제</button></div>
-           <p>${esc(last.text)}</p>`
+      lastBox.innerHTML = recent.length
+        ? `<div class="lm-head"><b>최근 소통 메모</b><span>최근 ${recent.length}건 · 전체 ${histAll.length}건</span></div>
+           <div class="lm-list">${recent.map((item, i) => `
+             <div class="lm-item" data-i="${i}">
+               <div class="lm-meta">
+                 <span class="lm-day">${esc((item.day || '').replace(/-/g, '.'))}</span>
+                 ${item.initial ? '<span class="lm-tag">최초</span>' : ''}
+                 <span class="lm-btns">
+                   <button type="button" data-lm="edit">수정</button>
+                   ${item.initial ? '' : '<button type="button" data-lm="del">삭제</button>'}
+                 </span>
+               </div>
+               <p>${esc(item.text)}</p>
+             </div>`).join('')}</div>`
         : `<div class="lm-head"><b>최근 소통 메모</b><span>0건</span></div><p class="muted">아직 기록이 없습니다.</p>`;
-      if (last) {
-        const edit = lastBox.querySelector('[data-lm="edit"]');
-        const del = lastBox.querySelector('[data-lm="del"]');
-        const host = lastBox.querySelector('.lm-head');
+      $$('.lm-item', lastBox).forEach(el => {
+        const item = recent[Number(el.dataset.i)];
+        if (!item) return;
+        const edit = el.querySelector('[data-lm="edit"]');
+        const del = el.querySelector('[data-lm="del"]');
         if (edit) edit.onclick = () => {
-          const text = prompt('기록을 수정합니다.', last.text);
+          const text = prompt('기록을 수정합니다.', item.text);
           if (text == null) return;
           const val = text.trim();
-          if (!val || val === last.text) return;
-          App.writeChange(c, last, val).then(() => { App.toast('기록을 수정했습니다.'); renderDrawer(); }).catch(e => App.toast(e.message, true));
+          if (!val || val === item.text) return;
+          App.writeChange(c, item, val).then(() => { App.toast('기록을 수정했습니다.'); renderDrawer(); }).catch(e => App.toast(e.message, true));
         };
-        if (del && !last.initial) del.onclick = () => deleteEntry(c, last);
-        if (host) host.dataset.day = last.day || '';
-      }
+        if (del && !item.initial) del.onclick = () => deleteEntry(c, item);
+      });
     }
 
     // 복사 · 링크

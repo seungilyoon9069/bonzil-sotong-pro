@@ -1003,6 +1003,15 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
 .dw-lastmemo .lm-head span{flex:1;font-variant-numeric:tabular-nums}
 .dw-lastmemo .lm-head button{font-size:10.5px;color:var(--blue);font-weight:600;padding:2px 4px;border-radius:5px}
 .dw-lastmemo .lm-head button:hover{background:#eaf0ff}
+.dw-lastmemo .lm-list{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.dw-lastmemo .lm-item{padding-top:6px;border-top:1px dashed var(--line-2)}
+.dw-lastmemo .lm-item:first-child{padding-top:0;border-top:none}
+.dw-lastmemo .lm-meta{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--faint)}
+.dw-lastmemo .lm-day{font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink-2)}
+.dw-lastmemo .lm-tag{font-size:9.5px;padding:1px 5px;border-radius:4px;background:#eef2f9;color:#4a5a78;font-weight:600}
+.dw-lastmemo .lm-btns{margin-left:auto;display:flex;gap:4px}
+.dw-lastmemo .lm-btns button{font-size:10.5px;color:var(--blue);font-weight:600;padding:1px 4px;border-radius:5px}
+.dw-lastmemo .lm-btns button:hover{background:#eaf0ff}
 .dw-lastmemo p{font-size:12px;line-height:1.55;margin-top:3px;color:var(--ink-2)}
 .dw-links{display:flex;flex-wrap:wrap;gap:5px;padding:8px 20px 2px}
 .dw-links button{height:28px;padding:0 9px;border-radius:7px;background:#fff;border:1px solid var(--line);
