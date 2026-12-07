@@ -75,8 +75,12 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     if not keyword:
         region = _region_of(place.get("road_address") or place.get("address") or "")
         cat = place.get("category") or "펜션"
-        keyword = f"{region} {cat}".strip()
-        log(f"   키워드를 넣지 않아 '{keyword}'로 검색합니다.")
+        search_cat = "펜션" if "민박" in cat else cat
+        keyword = f"{region} {search_cat}".strip()
+        if "민박" in cat:
+            log(f"   현재 업종이 '{cat}'이라 실제 손님 검색 기준인 '{keyword}'로 비교 검색합니다.")
+        else:
+            log(f"   키워드를 넣지 않아 '{keyword}'로 검색합니다.")
     try:
         search = naver.search_places(keyword, place.get("x"), place.get("y"), depth=100)
     except naver.PlaceError as e:

@@ -24,7 +24,8 @@ def queries_for(facts: dict) -> dict:
     keyword = (facts.get("input") or {}).get("keyword") or ""
     region = region_of(facts)
     category = p.get("category") or "펜션"
-    local = q.get("local") or (keyword if keyword else f"{region} {category} 추천".strip())
+    search_cat = "펜션" if "민박" in category else category
+    local = q.get("local") or (keyword if keyword else f"{region} {search_cat} 추천".strip())
     brand = q.get("brand") or f"{p.get('name') or '이 업체'} 어떤 곳이야?"
     return {"local": local, "brand": brand}
 

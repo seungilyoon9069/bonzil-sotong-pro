@@ -199,6 +199,10 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
     def row(label, vals):
         crows.append({"label": label, "values": vals})
 
+    cat_t = place.get("category") or "펜션"
+    cat_t_disp = f"__{cat_t} (펜션 변경 권장)__" if "민박" in cat_t else cat_t
+    row("대표 업종", [cat_t_disp] + [c.get("category") or "-" for c in comps[:3]])
+
     loc_t = place.get("road_address") or place.get("address") or ""
     loc_c = []
     for c in comps[:3]:

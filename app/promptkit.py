@@ -39,6 +39,10 @@ RULES = """[작성 규칙 — 반드시 지킨다]
     챗GPT·제미나이·퍼플렉시티에서 무엇을 물어보면 되는지 한 줄로 안내한다.
 14. 탈락 단계는 '본문 인용 탈락(색인·문장·구조화 데이터)'과 '지도 카드 탈락(구글 비즈니스·네이버/카카오 지도)'을
     섞지 않는다. 어느 쪽이 먼저인지 순서를 정해 준다.
+15. 플레이스 업종에 '민박'이 포함되어 있으면(예: 민박, 농어촌민박) 절대 '민박' 키워드를 넣으라고 하지 않는다.
+    '민박' 업종은 네이버 실시간 예약 사용이 제한되고 '지역+펜션' 검색 노출에서도 불리하므로,
+    스마트플레이스 업종을 '펜션'으로 변경해야 실시간 예약 사용과 노출에 유리하다고 명확히 짚어 준다.
+    이 내용은 weaknesses·issues·checklist(owner: "self") 최우선 항목에 반드시 포함한다.
 """
 
 SCHEMA = """[출력 JSON 형식 — 키 이름을 그대로 쓴다]
@@ -245,6 +249,23 @@ def validate(report: dict, facts: dict) -> tuple[dict, list[str]]:
         warns.append("복붙 문안이 4세트보다 적습니다.")
     if len(r.get("checklist") or []) < 7:
         warns.append("체크리스트가 7개보다 적습니다.")
+
+    # 민박 업종 자동 보정: 펜션 변경 권고를 누락하지 않도록 보강
+    cat = ((facts or {}).get("place") or {}).get("category") or ""
+    if "민박" in cat:
+        weaknesses = list(r.get("weaknesses") or [])
+        if not any("민박" in str(w) or "업종" in str(w) for w in weaknesses):
+            weaknesses.insert(0, "**업종 '민박' 등록** — '민박' 업종은 네이버 실시간 예약 사용이 제한되고 펜션 검색 노출에서도 불리해 '펜션'으로 변경해야 합니다.")
+            r["weaknesses"] = weaknesses[:3]
+        checklist = list(r.get("checklist") or [])
+        if not any("민박" in str(c) or "업종" in str(c) for c in checklist):
+            checklist.insert(0, {
+                "title": "플레이스 업종을 '민박'에서 '펜션'으로 변경",
+                "desc": "현재 '민박' 업종은 네이버 실시간 예약 사용과 '지역+펜션' 노출에 불리합니다. 스마트플레이스 정보 수정에서 대표 업종을 '펜션'으로 바꿔 주세요.",
+                "time": "5분",
+                "owner": "self",
+            })
+            r["checklist"] = checklist[:7]
 
     # 개인 휴대폰 번호가 문안에 남아 있는지
     text = json.dumps(r, ensure_ascii=False)
