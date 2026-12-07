@@ -139,7 +139,26 @@
   }
 
   /* ── 오늘 신규 등록 · 오늘 발표 칩 ─────────────────────────── */
-  function chipClients(list, boxSel, countSel, moreSel, label) {
+  function todayNewItems() {
+    return Object.values(state.clients || {})
+      .filter(c => (c.registeredOn || c.kStart) === state.today)
+      .map(c => ({ key: MC.clientKey(c), row: null, client: c, type: 'new' }));
+  }
+
+  function todayAnnItems() {
+    const anns = [];
+    const seen = new Set();
+    rows().filter(r => r.kind === 'announcement' && r.announcedOn === state.today).forEach(r => {
+      const key = MC.clientKey(r);
+      if (seen.has(key)) return;
+      seen.add(key);
+      const c = clientOf(r);
+      if (c) anns.push({ key, row: r, client: c, type: 'ann' });
+    });
+    return anns;
+  }
+
+  function chipClients(list, boxSel, countSel, moreSel, label, source) {
     const box = $(boxSel);
     if (!box) return;
     const limit = box.dataset.expanded === '1' ? list.length : 18;
@@ -158,26 +177,17 @@
     }
     $$(boxSel + ' .fchip').forEach(b => b.onclick = () => {
       const c = state.clients[b.dataset.key];
-      if (c) openDrawer(c, null);
+      if (c) openDrawer(c, null, source);
     });
   }
 
   function renderChips() {
-    const clients = Object.values(state.clients || {});
-    const news = clients.filter(c => (c.registeredOn || c.kStart) === state.today);
-    const anns = [];
-    const seen = new Set();
-    rows().filter(r => r.kind === 'announcement' && r.announcedOn === state.today).forEach(r => {
-      const key = MC.clientKey(r);
-      if (seen.has(key)) return;
-      seen.add(key);
-      const c = clientOf(r);
-      if (c) anns.push(c);
-    });
+    const news = todayNewItems().map(x => x.client);
+    const anns = todayAnnItems().map(x => x.client);
     $('#newChipsCount').textContent = news.length;
     $('#annChipsCount').textContent = anns.length;
-    chipClients(news, '#newChips', '#newChipsCount', '#newChipsMore', '오늘 등록된 업체가 없습니다.');
-    chipClients(anns, '#annChips', '#annChipsCount', '#annChipsMore', '오늘 발표가 없습니다.');
+    chipClients(news, '#newChips', '#newChipsCount', '#newChipsMore', '오늘 등록된 업체가 없습니다.', 'newChips');
+    chipClients(anns, '#annChips', '#annChipsCount', '#annChipsMore', '오늘 발표가 없습니다.', 'annChips');
   }
 
   /* ── 통화 인폼(스크립트) 패널 ───────────────────────────────── */
@@ -278,7 +288,7 @@
   function renderKpis() {
     const c = counts();
     $('#kpiToday').textContent = c.today;
-    $('#kpiTodaySub').textContent = `발표 ${c.todayAnn} · 재통 ${c.today - c.todayAnn}`;
+    $('#kpiTodaySub').textContent = `발표+3일 ${c.todayAnn} · 재통 ${c.today - c.todayAnn}`;
     $('#kpiLate').textContent = c.late;
     $('#kpiLateSub').textContent = `7일 이내 ${c.week7} · 7일 초과 ${c.over7}`;
     $('#kpiDecision').textContent = c.decision;
@@ -377,10 +387,11 @@
     </div>`;
   }
 
-  function openDrawer(client, row) {
+  function openDrawer(client, row, source) {
     if (!client) return;
     state.drawerKey = MC.clientKey(client);
     state.drawerRow = row || null;
+    state.drawerSource = source || 'queue';
     $('#drawer').classList.remove('hidden');
     $('#overlay').classList.remove('hidden');
     renderDrawer();
@@ -626,6 +637,20 @@
   }
 
   function advance(client, completed, markSkip) {
+    const src = state.drawerSource || 'queue';
+    if (src === 'annChips' || src === 'newChips') {
+      const list = src === 'annChips' ? todayAnnItems() : todayNewItems();
+      if (!list.length) return;
+      const idx = list.findIndex(x => x.client && MC.clientKey(x.client) === MC.clientKey(client));
+      const next = idx >= 0 ? list[idx + 1] : list[0];
+      if (next && next.client) {
+        openDrawer(next.client, null, src);
+      } else {
+        App.toast(src === 'annChips' ? '오늘 발표 목록의 마지막 업체입니다. 기록은 저장되었습니다.' : '오늘 신규 등록 목록의 마지막 업체입니다. 기록은 저장되었습니다.');
+        renderDrawer();
+      }
+      return;
+    }
     const list = applyLocal(itemsFor(state.filter, state.sub));
     if (!list.length) return;
     let idx = list.findIndex(x => x.client && MC.clientKey(x.client) === MC.clientKey(client));
@@ -636,7 +661,7 @@
     if (markSkip && current && !completed && current.row) App.skipRow(current.row);
     const next = list.slice(idx + 1).find(x => !x.row || !isDone(x.row)) || list.find(x => (!x.row || !isDone(x.row)) && x !== current);
     if (next && next.client) {
-      openDrawer(next.client, next.row);
+      openDrawer(next.client, next.row, 'queue');
       state.selectedRow = next;
       const rowEl = $(`.qrow[data-key="${CSS.escape(next.key)}"]`);
       if (rowEl) rowEl.scrollIntoView({ block: 'nearest' });
