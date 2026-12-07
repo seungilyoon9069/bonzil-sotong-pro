@@ -8,7 +8,7 @@
   const state = App.state;
 
   const FILTER_META = {
-    today: { title: '오늘 전화', hint: '오늘 발표 +3영업일 · 재통 예약' },
+    today: { title: '오늘 통화약속', hint: '오늘 발표 +3영업일 · 재통 예약' },
     late: { title: '밀린 발표', hint: '지난 발표 중 아직 기록이 없는 업체' },
     decision: { title: '★ 결정업체', hint: '계약·진행이 확정된 업체' },
     signal: { title: '추천 · 주요업체', hint: '통화 메모에 계약·조건·회신 의사가 보이는 곳' },
