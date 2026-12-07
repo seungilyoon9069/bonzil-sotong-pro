@@ -92,19 +92,44 @@
     return out.sort((a, b) => String(annMap.get(b.key) || '').localeCompare(String(annMap.get(a.key) || '')) || a.client.name.localeCompare(b.client.name, 'ko'));
   }
 
+  function allSearchItems() {
+    const latestRowByKey = new Map();
+    rows().forEach(r => {
+      const k = MC.clientKey(r);
+      const prev = latestRowByKey.get(k);
+      if (!prev || String(r.day || '').localeCompare(String(prev.day || '')) > 0) {
+        latestRowByKey.set(k, r);
+      }
+    });
+    return Object.values(state.clients || {})
+      .map(c => {
+        const key = MC.clientKey(c);
+        return { key, row: latestRowByKey.get(key) || null, client: c, type: 'search' };
+      })
+      .sort((a, b) => String((b.row && b.row.day) || '').localeCompare(String((a.row && a.row.day) || '')) || String((a.client && a.client.name) || '').localeCompare(String((b.client && b.client.name) || ''), 'ko'));
+  }
+
+  function activeQueueList() {
+    const q = (state.search || '').trim();
+    const base = q ? allSearchItems() : itemsFor(state.filter, state.sub);
+    return applyLocal(base);
+  }
+
   function applyLocal(list) {
     const q = (state.search || '').trim().toLowerCase().replace(/\s+/g, '');
+    const qDigits = q.replace(/-/g, '');
     return list.filter(it => {
       const c = it.client || {};
       const r = it.row || {};
       if (state.region && App.regionOf(c) !== state.region) return false;
-      if (state.onlyUndone) {
-        if (it.type === 'follow' || it.type === 'dec' || it.type === 'sig') { /* 항상 미완료 개념 */ }
+      if (!q && state.onlyUndone) {
+        if (it.type === 'follow' || it.type === 'dec' || it.type === 'sig' || it.type === 'search') { /* 항상 표시 */ }
         else if (isDone(r)) return false;
       }
       if (!q) return true;
-      const hay = [c.name, r.name, c.manager, r.manager, c.address, c.phone, c.place].join(' ').toLowerCase().replace(/\s+/g, '');
-      return hay.includes(q);
+      const phoneDigits = String(c.phone || '').replace(/\D/g, '');
+      const hay = [c.name, r.name, c.manager, r.manager, c.address, c.phone, c.place, phoneDigits].join(' ').toLowerCase().replace(/\s+/g, '');
+      return hay.includes(q) || (qDigits && hay.includes(qDigits));
     });
   }
 
@@ -302,7 +327,16 @@
   }
 
   function renderQueue() {
-    const list = applyLocal(itemsFor(state.filter, state.sub));
+    const q = (state.search || '').trim();
+    const list = activeQueueList();
+    if (q) {
+      $('#queueTitle').textContent = '전체 업체 검색';
+      $('#queueHint').textContent = `'${q}' 검색 결과 ${list.length}곳`;
+    } else {
+      const meta = FILTER_META[state.filter] || FILTER_META.today;
+      $('#queueTitle').textContent = meta.title;
+      $('#queueHint').textContent = meta.hint;
+    }
     const box = $('#queueList');
     if (!state.memo.connected) {
       box.innerHTML = `<div class="empty">
@@ -314,7 +348,8 @@
       return;
     }
     if (!list.length) {
-      const msg = state.filter === 'today' ? '오늘 전화할 업체가 없습니다. 밀린 발표를 확인해 보세요.'
+      const msg = q ? `'${esc(q)}'와 일치하는 업체가 전체 목록에 없습니다.`
+        : state.filter === 'today' ? '오늘 전화할 업체가 없습니다. 밀린 발표를 확인해 보세요.'
         : state.filter === 'late' ? (state.sub === 'followup' ? '다시 연락할 업체가 없습니다.' : '이 구간에 밀린 업체가 없습니다.')
           : state.filter === 'decision' ? '결정업체로 표시한 곳이 없습니다. 업체 카드에서 ★를 누르면 모입니다.'
             : '메모에 계약·조건 문의가 보이는 업체가 아직 없습니다.';
@@ -651,7 +686,7 @@
       }
       return;
     }
-    const list = applyLocal(itemsFor(state.filter, state.sub));
+    const list = activeQueueList();
     if (!list.length) return;
     let idx = list.findIndex(x => x.client && MC.clientKey(x.client) === MC.clientKey(client));
     if (idx < 0) idx = -1;
@@ -778,7 +813,7 @@
 
   /* ── 키보드 이동 ─────────────────────────────────────────── */
   function move(dir) {
-    const list = applyLocal(itemsFor(state.filter, state.sub));
+    const list = activeQueueList();
     if (!list.length) return;
     let idx = state.selectedRow ? list.findIndex(x => x.key === state.selectedRow.key) : -1;
     idx = Math.max(0, Math.min(list.length - 1, idx + dir));
