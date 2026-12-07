@@ -267,7 +267,7 @@
     const layout = $('#calLayout');
 
     const resetWidth = () => {
-      const defaultW = 320;
+      const defaultW = 280;
       if (panel) {
         panel.style.width = defaultW + 'px';
         panel.style.removeProperty('height');
@@ -276,7 +276,7 @@
       const workGrid = $('.work-grid');
       if (workGrid) workGrid.style.setProperty('--inform-w', defaultW + 'px');
       try { localStorage.setItem('bonjil-inform-size', JSON.stringify({ w: defaultW })); } catch (e) { }
-      App.toast('인폼 너비를 기본 크기(320px)로 초기화했습니다.');
+      App.toast('인폼 너비를 기본 크기(280px)로 초기화했습니다.');
     };
 
     if (reset) reset.onclick = resetWidth;
@@ -294,7 +294,8 @@
     }
     try {
       const saved = JSON.parse(localStorage.getItem('bonjil-inform-size') || 'null');
-      const w = (saved && saved.w) ? Math.min(Math.max(240, Number(saved.w)), Math.round(window.innerWidth * 0.45)) : 320;
+      const maxInit = Math.max(240, Math.round(window.innerWidth * 0.36));
+      const w = (saved && saved.w) ? Math.min(Math.max(210, Number(saved.w)), maxInit) : 280;
       if (layout) layout.style.setProperty('--inform-w', w + 'px');
       if (panel) panel.style.width = w + 'px';
     } catch (e) { }
@@ -303,8 +304,8 @@
       new ResizeObserver(() => {
         if (panel.classList.contains('collapsed')) return;
         const w = Math.round(panel.getBoundingClientRect().width);
-        const maxAllowed = Math.round(window.innerWidth * 0.48);
-        const clampedW = Math.min(Math.max(220, w), maxAllowed);
+        const maxAllowed = Math.max(240, Math.round(window.innerWidth * 0.40));
+        const clampedW = Math.min(Math.max(210, w), maxAllowed);
         layout.style.setProperty('--inform-w', clampedW + 'px');
         const workGrid = $('.work-grid');
         if (workGrid) workGrid.style.setProperty('--inform-w', clampedW + 'px');

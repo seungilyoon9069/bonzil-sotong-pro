@@ -271,30 +271,31 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
 .quick span{font-size:11px;color:var(--muted)}
 
 /* ── 달력 */
-.cal-layout{display:flex;gap:16px;align-items:flex-start}
+.cal-layout{display:flex;gap:14px;align-items:flex-start;max-width:100%}
+.cal-layout.with-inform{gap:12px}
 .cal-layout #calInformPanel{display:none}
-.cal-layout.with-inform #calInformPanel{display:flex;flex:0 0 auto;width:var(--inform-w,340px);min-width:240px;max-width:48vw;position:relative;top:auto;height:calc(100vh - 110px);resize:horizontal;overflow:hidden}
+.cal-layout.with-inform #calInformPanel{display:flex;flex:0 0 auto;width:var(--inform-w,280px);min-width:210px;max-width:40vw;position:relative;top:auto;height:calc(100vh - 110px);resize:horizontal;overflow:hidden}
 .cal-layout.with-inform #calInformPanel textarea{resize:none}
-.cal-layout .cal-card{flex:1 1 0;min-width:0;padding-bottom:14px}
-.cal-layout .day-card{flex:0 0 360px;min-width:320px;max-width:380px}
+.cal-layout .cal-card{flex:1 1 0;min-width:0;padding-bottom:14px;overflow:hidden}
+.cal-layout .day-card{flex:0 0 clamp(270px,24vw,360px);min-width:260px;max-width:360px}
 #calInformReset{font-size:10.5px;padding:2px 6px;border-radius:5px;color:var(--muted);border:1px solid var(--line)}
 #calInformReset:hover{background:#eef2f9;color:var(--ink);border-color:var(--blue-line)}
-@media (max-width:1280px){.cal-layout.with-inform{flex-direction:column}.cal-layout.with-inform #calInformPanel,.cal-layout .cal-card,.cal-layout .day-card{width:100%;max-width:100%}}
-.cal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px 10px;flex-wrap:wrap}
+@media (max-width:960px){.cal-layout.with-inform{flex-direction:column}.cal-layout.with-inform #calInformPanel,.cal-layout .cal-card,.cal-layout .day-card{width:100%;max-width:100%;flex:none}}
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 14px 8px;flex-wrap:wrap}
 .cal-nav{display:flex;align-items:center;gap:6px}
 .cal-nav .icon-btn{color:var(--ink-2);width:32px;height:32px;border:1px solid var(--line)}
 .cal-nav .icon-btn:hover{background:var(--bg-2);color:var(--ink)}
-.cal-nav h2{font-size:19px;font-weight:700;letter-spacing:-.4px;margin:0 6px;min-width:132px;text-align:center}
-.cal-actions{display:flex;gap:6px}
-.cal-legend{display:flex;gap:14px;padding:0 22px 8px;font-size:11.5px;color:var(--muted)}
+.cal-nav h2{font-size:17px;font-weight:700;letter-spacing:-.4px;margin:0 4px;min-width:112px;text-align:center}
+.cal-actions{display:flex;gap:6px;flex-wrap:wrap}
+.cal-legend{display:flex;gap:10px;flex-wrap:wrap;padding:0 16px 8px;font-size:11.5px;color:var(--muted)}
 .lg{display:inline-flex;align-items:center;gap:5px}
 .lg::before{content:"";width:7px;height:7px;border-radius:50%}
 .lg.ann::before{background:#d3ad55}.lg.call::before{background:#3f7bdd}
 .lg.cb::before{background:#2f9c76}.lg.dec::before{background:#a8802a}
-.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:var(--line-2);border-top:1px solid var(--line-2);margin:0 14px;border-radius:10px;overflow:hidden}
-.cal-dow{background:#f8fafd;padding:8px 8px;font-size:11.5px;font-weight:700;color:var(--muted);text-align:center}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line-2);border-top:1px solid var(--line-2);margin:0 12px;border-radius:10px;overflow:hidden}
+.cal-dow{background:#f8fafd;padding:7px 4px;font-size:11.5px;font-weight:700;color:var(--muted);text-align:center}
 .cal-dow.sun{color:#c26a52}.cal-dow.sat{color:#4a72bd}
-.cal-cell{background:#fff;min-height:84px;padding:7px 8px;cursor:pointer;position:relative;transition:.12s;display:flex;flex-direction:column;gap:4px}
+.cal-cell{background:#fff;min-height:82px;min-width:0;padding:6px 5px;cursor:pointer;position:relative;transition:.12s;display:flex;flex-direction:column;gap:3px;overflow:hidden}
 .cal-cell:hover{background:#f8fafe}
 .cal-cell.out{background:#fbfcfe;color:var(--faint)}
 .cal-cell.today{box-shadow:inset 0 0 0 2px #2a5bd7}
