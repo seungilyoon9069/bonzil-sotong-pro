@@ -81,7 +81,7 @@
       const decToday = Object.values(state.clients || {}).filter(c => c.decision && ((c.history || [])[0] || {}).day === iso).length;
       const isDoneDay = doneSet.has(iso);
       cells.push(`<div class="cal-cell${inMonth ? '' : ' out'}${iso === today ? ' today' : ''}${iso === view.selected ? ' sel' : ''}${isDoneDay ? ' done-day' : ''}" data-day="${iso}" tabindex="0">
-        <div class="cal-day"><span>${d.getDate()}</span>${decToday ? '<em>★</em>' : ''}${isDoneDay ? '<span class="cal-done-badge">✓ 끝</span>' : ''}</div>
+        <div class="cal-day"><span>${d.getDate()}</span>${decToday ? '<em>★</em>' : ''}${isDoneDay ? '<span class="cal-done-badge">✓ 완료</span>' : ''}</div>
         <div class="cal-tags">${tags.join('')}${more > 0 ? `<span class="cal-more">+${more}</span>` : ''}</div>
       </div>`);
     }
@@ -109,10 +109,10 @@
     if (doneBtn) {
       const isDone = doneDaysSet().has(day);
       doneBtn.classList.toggle('on', isDone);
-      doneBtn.textContent = isDone ? '✓ 건질거 없음 (해제)' : '✓ 건질거 없음';
+      doneBtn.textContent = isDone ? '✓ 확인 완료 (해제)' : '✓ 확인 완료';
       doneBtn.onclick = () => {
         const added = toggleDoneDay(day);
-        App.toast(added ? `${day} · 건질거 없음으로 표시했습니다.` : `${day} · 표시를 해제했습니다.`);
+        App.toast(added ? `${day} · 확인 완료로 표시했습니다.` : `${day} · 확인 완료 표시를 해제했습니다.`);
         renderGrid();
         renderDay();
       };
