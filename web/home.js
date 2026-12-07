@@ -400,8 +400,11 @@
       if (r.kind === 'announcement') when += ' · 발표';
       else if (r.time) when += ' · 재통';
     }
-    const last = (c.history && c.history.length) ? c.history[0] : null;
-    const memoText = last ? last.text : (data().notes[it.key] || {}).text || '';
+    const recentHist = (c.history || []).slice(0, 3);
+    const fallbackNote = (data().notes[it.key] || {}).text || '';
+    const memoHtml = recentHist.length
+      ? recentHist.map((h, idx) => `<div class="qmemo-line${idx === 0 ? ' latest' : ''}"><span>${esc((h.day || '').slice(5).replace('-', '.'))}</span>${esc(h.text)}</div>`).join('')
+      : (fallbackNote ? `<div class="qmemo-line latest">${esc(fallbackNote)}</div>` : '<span class="qmemo-empty">기록 없음</span>');
     const phone = App.mobile(c) || c.phone || '';
     const avatarCls = it.type === 'dec' ? 'dec' : (it.type === 'ann' ? '' : (r.kind === 'announcement' ? '' : 'cb'));
     const doneCls = (it.row && isDone(it.row)) ? ' done' : '';
@@ -413,7 +416,7 @@
       </div>
       <div class="qwhen"><span class="badge ${whenCls}">${esc(when)}</span>${r.time ? `<span class="badge time" style="margin-top:2px">${esc(r.time)}</span>` : ''}</div>
       <div class="qphone">${esc(phone || '번호 없음')}</div>
-      <div class="qmemo">${esc(memoText || '기록 없음')}</div>
+      <div class="qmemo">${memoHtml}</div>
       <div class="qa">
         <button type="button" data-act="done" title="소통완료">완료</button>
         <button type="button" data-act="absent" title="부재">부재</button>
