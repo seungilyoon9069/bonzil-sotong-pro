@@ -79,9 +79,17 @@
       if (cbCount) pushTag('cb', `재통 ${cbCount}`);
       const more = (annCount + callCount + cbCount) - tags.length;
       const decToday = Object.values(state.clients || {}).filter(c => c.decision && ((c.history || [])[0] || {}).day === iso).length;
-      const isDoneDay = doneSet.has(iso);
+      const xSet = App.xMark ? App.xMark.xSet() : new Set();
+      const dayKeys = new Set([...items.ann, ...items.call, ...items.cb].map(r => MC.clientKey(r)).filter(Boolean));
+      let xCount = 0;
+      dayKeys.forEach(k => { if (xSet.has(k)) xCount++; });
+      const allX = dayKeys.size > 0 && xCount === dayKeys.size;
+      const isDoneDay = doneSet.has(iso) || allX;
+      const xBadge = isDoneDay
+        ? '<span class="cal-x-all">✕</span>'
+        : (xCount > 0 ? `<span class="cal-x-part">✕${xCount}</span>` : '');
       cells.push(`<div class="cal-cell${inMonth ? '' : ' out'}${iso === today ? ' today' : ''}${iso === view.selected ? ' sel' : ''}${isDoneDay ? ' done-day' : ''}" data-day="${iso}" tabindex="0">
-        <div class="cal-day"><span>${d.getDate()}</span>${decToday ? '<em>★</em>' : ''}${isDoneDay ? '<span class="cal-done-badge">✓ 완료</span>' : ''}</div>
+        <div class="cal-day"><span>${d.getDate()}</span>${decToday ? '<em>★</em>' : ''}${xBadge}</div>
         <div class="cal-tags">${tags.join('')}${more > 0 ? `<span class="cal-more">+${more}</span>` : ''}</div>
       </div>`);
     }
@@ -122,22 +130,31 @@
       box.innerHTML = '<div class="empty small">이 날짜에 잡힌 일정이 없습니다.</div>';
       return;
     }
+    const xSet = App.xMark ? App.xMark.xSet() : new Set();
     const ordered = [];
     const group = (title, list, cls) => {
       if (!list.length) return '';
       return `<div class="day-group-title">${title} · ${list.length}</div>` + list.map(r => {
         const c = clientOf(r);
         const done = !!r.memoDone;
+        const key = MC.clientKey(r);
+        const markedX = xSet.has(key);
         const idx = ordered.length;
-        ordered.push({ key: MC.clientKey(r), client: c, row: r });
-        return `<div class="day-item" data-idx="${idx}" data-key="${esc(MC.clientKey(r))}" data-day="${esc(r.day || '')}">
-          <b>${esc(r.name)} ${r.time ? `<span class="badge time">${esc(r.time)}</span>` : ''} ${done ? '<span class="badge">기록됨</span>' : ''}</b>
+        ordered.push({ key, client: c, row: r });
+        return `<div class="day-item${markedX ? ' is-x' : ''}" data-idx="${idx}" data-key="${esc(key)}" data-day="${esc(r.day || '')}">
+          <b><span class="day-name">${esc(r.name)}</span> ${r.time ? `<span class="badge time">${esc(r.time)}</span>` : ''} ${done ? '<span class="badge">기록됨</span>' : ''}<button type="button" class="day-x-btn${markedX ? ' on' : ''}" data-x="${esc(key)}" title="이 업체 ✕ 표시">✕</button></b>
           <span>${esc([(c || {}).manager, cls === 'ann' ? '발표일' : cls === 'cb' ? '재통 예약' : '전화 대상'].filter(Boolean).join(' · '))}</span>
         </div>`;
       }).join('');
     };
     box.innerHTML = group('발표', items.ann, 'ann') + group('재통', items.cb, 'cb') + group('전화', items.call, 'call');
     state.calendarDrawerList = ordered.filter(x => x.client);
+    $$('.day-x-btn', box).forEach(btn => btn.onclick = e => {
+      e.stopPropagation();
+      if (App.xMark) App.xMark.toggle(btn.dataset.x);
+      renderGrid();
+      renderDay();
+    });
     $$('.day-item', box).forEach(el => el.onclick = () => {
       const it = ordered[Number(el.dataset.idx)];
       const c = (it && it.client) || state.clients[el.dataset.key];

@@ -251,7 +251,7 @@
               <button type="button" class="ghost" id="icsAll">전체 .ics</button>
             </div>
           </div>
-          <div class="cal-legend"><span class="lg ann">발표</span><span class="lg call">전화</span><span class="lg cb">재통</span><span class="lg dec">★</span><span class="lg done-day">✓ 확인 완료</span></div>
+          <div class="cal-legend"><span class="lg ann">발표</span><span class="lg call">전화</span><span class="lg cb">재통</span><span class="lg dec">★</span><span class="lg done-day">✕ 전체 · ✕N 일부</span></div>
           <div class="cal-grid" id="calGrid"></div>
         </section>
         <aside class="card day-card">
@@ -762,8 +762,10 @@
         <div class="callback-row" id="dwCallbackRow">
           <input type="date" id="dwCbDay" aria-label="재통 날짜"><input type="time" id="dwCbTime" aria-label="재통 시간">
           <button type="button" class="ghost" id="dwCbSave">재통 예약</button>
-          <button type="button" class="ghost" id="dwPrev" title="이전 업체로">← 이전</button>
-          <button type="button" class="ghost next" id="dwNext" title="다음 업체로">다음 →</button>
+          <div class="dw-nav-btns">
+            <button type="button" class="ghost" id="dwPrev" title="이전 업체로">← 이전 업체</button>
+            <button type="button" class="ghost next" id="dwNext" title="다음 업체로">다음 업체 →</button>
+          </div>
         </div>
       </div>
 

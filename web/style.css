@@ -297,9 +297,16 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
 .cal-cell.done-day{background:#f2f4f7}
 .cal-cell.done-day .cal-tags{opacity:.42}
 .cal-cell.done-day .cal-day span:first-child{text-decoration:line-through;color:var(--faint)}
-.cal-done-badge{font-size:9.5px;padding:1px 5px;border-radius:4px;background:#dce3ec;color:#475569;font-weight:700;margin-left:auto}
+.cal-done-badge,.cal-x-all{font-size:10px;padding:1px 5px;border-radius:4px;background:#dce3ec;color:#334155;font-weight:800;margin-left:auto}
+.cal-x-part{font-size:9.5px;padding:1px 4px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-weight:700;margin-left:auto;font-variant-numeric:tabular-nums}
 .cal-legend .lg.done-day::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:#cbd5e1;margin-right:4px;vertical-align:middle}
 #dayDoneBtn.on{background:#334155;color:#fff;border-color:#334155}
+.day-item.is-x{opacity:.52;background:#f8fafc}
+.day-item.is-x b .day-name{text-decoration:line-through;color:var(--faint)}
+.day-x-btn{margin-left:auto;width:22px;height:22px;border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--faint);font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.day-x-btn:hover{border-color:#ef4444;color:#dc2626;background:#fef2f2}
+.day-x-btn.on{background:#dc2626;border-color:#dc2626;color:#fff}
+.status-sub .x-btn.on{background:#dc2626;border-color:#dc2626;color:#fff}
 .cal-day{font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;display:flex;justify-content:space-between;align-items:center}
 .cal-day em{font-style:normal;font-size:10px;color:var(--faint);font-weight:500}
 .cal-tags{display:flex;flex-direction:column;gap:2px;overflow:hidden}
@@ -516,7 +523,8 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
 .callback-row input[type=date]{width:135px;height:32px;font-size:12px}
 .callback-row input[type=time]{width:105px;height:32px;font-size:12px}
 .callback-row button{height:32px;font-size:12px;padding:0 10px}
-.callback-row .next{margin-left:auto;background:var(--blue);color:#fff;border-color:var(--blue)}
+.dw-nav-btns{display:flex;gap:6px;margin-left:auto}
+.callback-row .next{background:var(--blue);color:#fff;border-color:var(--blue)}
 .drawer-history{flex:1;overflow:auto;padding-bottom:30px}
 .drawer-history .card-head{padding:14px 22px 0}
 .drawer-history #dwHistory{padding:8px 18px 0;display:flex;flex-direction:column}

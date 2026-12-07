@@ -439,6 +439,26 @@
     setTimeout(() => { const m = $('#dwMemo'); if (m) m.focus(); }, 60);
   }
 
+  function xKey() { return 'bonjil-x-vendors:' + ((state.memo && state.memo.path) || 'default'); }
+  function xSet() {
+    try { return new Set(JSON.parse(localStorage.getItem(xKey()) || '[]')); }
+    catch (e) { return new Set(); }
+  }
+  function isXVendor(clientOrKey) {
+    const k = typeof clientOrKey === 'string' ? clientOrKey : MC.clientKey(clientOrKey);
+    return k ? xSet().has(k) : false;
+  }
+  function toggleXVendor(clientOrKey) {
+    const k = typeof clientOrKey === 'string' ? clientOrKey : MC.clientKey(clientOrKey);
+    if (!k) return false;
+    const set = xSet();
+    const adding = !set.has(k);
+    if (adding) set.add(k); else set.delete(k);
+    try { localStorage.setItem(xKey(), JSON.stringify([...set])); } catch (e) { }
+    return adding;
+  }
+  App.xMark = { xSet, isX: isXVendor, toggle: toggleXVendor };
+
   /* ── 주요업체(수동 지정) ───────────────────────────────────── */
   function priorityKey() { return 'bonjil-priority:' + (state.memo && state.memo.path ? state.memo.path : 'default'); }
   function prioritySet() {
@@ -563,6 +583,7 @@
         `<button type="button" class="${act === 'done' ? 'primary' : act === 'need' ? 'warn' : ''}" data-s="${act}">${label}</button>`).join('') +
       `</div><div class="status-sub">` +
       `<button type="button" class="star" data-s="decision">${c.decision ? '★ 결정업체 해제' : '☆ 결정업체 등록'}</button>` +
+      `<button type="button" class="x-btn${isXVendor(c) ? ' on' : ''}" data-s="xmark">${isXVendor(c) ? '✕ 표시 해제' : '✕ 제외 표시'}</button>` +
       `<button type="button" data-s="exclude">${c.excluded ? '추천 복원' : '추천에서 제외'}</button></div>`;
     $$('#dwStatus button').forEach(b => b.onclick = () => statusAct(b.dataset.s, c));
 
@@ -635,6 +656,14 @@
     const memo = ($('#dwMemo').value || '').trim();
     const calendarDay = state.drawerRow ? state.drawerRow.day : '';
     if (act === 'skip') { advance(client, false, true); return; }
+    if (act === 'xmark') {
+      const added = toggleXVendor(client);
+      App.toast((client.name || '') + (added ? ' · ✕ 표시했습니다.' : ' · ✕ 표시를 해제했습니다.'));
+      renderDrawer();
+      if (state.tab === 'calendar' && state.pages.calendar && state.pages.calendar.refresh) state.pages.calendar.refresh();
+      else renderQueue();
+      return;
+    }
     const map = { absent: '부재', divert: '전화돌림', done: '소통완료', need: '다시 전화 필요' };
     const label = map[act];
     const wasDecision = !!client.decision;
