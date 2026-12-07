@@ -298,9 +298,7 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
 .cal-cell.done-day .cal-tags{opacity:.42}
 .cal-cell.done-day .cal-day span:first-child{text-decoration:line-through;color:var(--faint)}
 .cal-done-badge,.cal-x-all{font-size:10px;padding:1px 5px;border-radius:4px;background:#dce3ec;color:#334155;font-weight:800;margin-left:auto}
-.cal-x-mix{display:inline-flex;align-items:center;gap:3px;margin-left:auto;font-size:9.5px;font-variant-numeric:tabular-nums}
-.cal-x-mix .open{padding:1px 4px;border-radius:4px;background:#dcfce7;color:#15803d;font-weight:700}
-.cal-x-mix .x{padding:1px 4px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-weight:700}
+.cal-x-part{font-size:9.5px;padding:1px 4px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-weight:700;margin-left:auto;font-variant-numeric:tabular-nums}
 .cal-legend .lg.done-day::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:#cbd5e1;margin-right:4px;vertical-align:middle}
 #dayDoneBtn.on{background:#334155;color:#fff;border-color:#334155}
 .day-item.is-x{opacity:.52;background:#f8fafc}

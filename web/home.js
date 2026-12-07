@@ -69,7 +69,7 @@
     }
     if (filter === 'signal') {
       const pri = prioritySet();
-      return Object.values(state.clients || {}).filter(c => !c.decision && !c.excluded && (MC.signal(c) || pri.has(MC.clientKey(c)))).map(c => {
+      return Object.values(state.clients || {}).filter(c => !c.decision && !c.excluded && !isXVendor(c) && (MC.signal(c) || pri.has(MC.clientKey(c)))).map(c => {
         const sig = MC.signal(c);
         const r = rows().filter(x => MC.clientKey(x) === MC.clientKey(c)).sort((a, b) => (b.day || '').localeCompare(a.day || ''))[0];
         return { key: MC.clientKey(c), row: r || null, client: c, type: 'sig', reason: sig ? sig.reason : '주요업체' };
@@ -140,7 +140,7 @@
     const over7 = itemsFor('late', 'over7').length;
     const decision = Object.values(state.clients || {}).filter(c => c.decision === true).length;
     const pri = prioritySet();
-    const signal = Object.values(state.clients || {}).filter(c => !c.decision && !c.excluded && (MC.signal(c) || pri.has(MC.clientKey(c)))).length;
+    const signal = Object.values(state.clients || {}).filter(c => !c.decision && !c.excluded && !isXVendor(c) && (MC.signal(c) || pri.has(MC.clientKey(c)))).length;
     return {
       today: todayItems.length,
       todayAnn: todayItems.filter(i => i.type === 'ann').length,
@@ -590,8 +590,7 @@
         `<button type="button" class="${act === 'done' ? 'primary' : act === 'need' ? 'warn' : ''}" data-s="${act}">${label}</button>`).join('') +
       `</div><div class="status-sub">` +
       `<button type="button" class="star" data-s="decision">${c.decision ? '★ 결정업체 해제' : '☆ 결정업체 등록'}</button>` +
-      `<button type="button" class="x-btn${isXVendor(c) ? ' on' : ''}" data-s="xmark">${isXVendor(c) ? '✕ 표시 해제' : '✕ 제외 표시'}</button>` +
-      `<button type="button" data-s="exclude">${c.excluded ? '추천 복원' : '추천에서 제외'}</button></div>`;
+      `<button type="button" class="x-btn${isXVendor(c) ? ' on' : ''}" data-s="xmark">${isXVendor(c) ? '✕ 표시 해제' : '✕ 제외 표시'}</button></div>`;
     $$('#dwStatus button').forEach(b => b.onclick = () => statusAct(b.dataset.s, c));
 
     const cbDay = $('#dwCbDay'), cbTime = $('#dwCbTime');

@@ -71,24 +71,26 @@
       const iso = U.isoToday(d);
       const inMonth = d.getMonth() === view.m - 1;
       const items = dayItems(iso);
-      const annCount = items.ann.length, callCount = items.call.length, cbCount = items.cb.length;
+      const xSet = App.xMark ? App.xMark.xSet() : new Set();
+      const isX = r => xSet.has(MC.clientKey(r));
+      const annOpen = items.ann.filter(r => !isX(r)).length;
+      const callOpen = items.call.filter(r => !isX(r)).length;
+      const cbOpen = items.cb.filter(r => !isX(r)).length;
       const tags = [];
       const pushTag = (cls, label) => { if (tags.length < 3) tags.push(`<span class="cal-tag ${cls}">${esc(label)}</span>`); };
-      if (annCount) pushTag('ann', `발표 ${annCount}`);
-      if (callCount) pushTag('call', `전화 ${callCount}`);
-      if (cbCount) pushTag('cb', `재통 ${cbCount}`);
-      const more = (annCount + callCount + cbCount) - tags.length;
+      if (annOpen) pushTag('ann', `발표 ${annOpen}`);
+      if (callOpen) pushTag('call', `전화 ${callOpen}`);
+      if (cbOpen) pushTag('cb', `재통 ${cbOpen}`);
+      const more = (annOpen + callOpen + cbOpen) - tags.length;
       const decToday = Object.values(state.clients || {}).filter(c => c.decision && ((c.history || [])[0] || {}).day === iso).length;
-      const xSet = App.xMark ? App.xMark.xSet() : new Set();
       const dayKeys = new Set([...items.ann, ...items.call, ...items.cb].map(r => MC.clientKey(r)).filter(Boolean));
       let xCount = 0;
       dayKeys.forEach(k => { if (xSet.has(k)) xCount++; });
-      const openCount = Math.max(0, dayKeys.size - xCount);
       const allX = dayKeys.size > 0 && xCount === dayKeys.size;
       const isDoneDay = doneSet.has(iso) || allX;
       const xBadge = isDoneDay
         ? '<span class="cal-x-all">✕</span>'
-        : (dayKeys.size > 0 ? `<span class="cal-x-mix"><b class="open">남은 ${openCount}</b><b class="x">✕${xCount}</b></span>` : '');
+        : (xCount > 0 ? `<span class="cal-x-part">✕${xCount}</span>` : '');
       cells.push(`<div class="cal-cell${inMonth ? '' : ' out'}${iso === today ? ' today' : ''}${iso === view.selected ? ' sel' : ''}${isDoneDay ? ' done-day' : ''}" data-day="${iso}" tabindex="0">
         <div class="cal-day"><span>${d.getDate()}</span>${decToday ? '<em>★</em>' : ''}${xBadge}</div>
         <div class="cal-tags">${tags.join('')}${more > 0 ? `<span class="cal-more">+${more}</span>` : ''}</div>
@@ -114,11 +116,14 @@
     const items = dayItems(day);
     const total = items.ann.length + items.call.length + items.cb.length;
     const xSet = App.xMark ? App.xMark.xSet() : new Set();
+    const isX = r => xSet.has(MC.clientKey(r));
+    const annOpen = items.ann.filter(r => !isX(r)).length, annX = items.ann.length - annOpen;
+    const callOpen = items.call.filter(r => !isX(r)).length, callX = items.call.length - callOpen;
+    const cbOpen = items.cb.filter(r => !isX(r)).length, cbX = items.cb.length - cbOpen;
     const dayKeys = new Set([...items.ann, ...items.call, ...items.cb].map(r => MC.clientKey(r)).filter(Boolean));
     let xCount = 0;
     dayKeys.forEach(k => { if (xSet.has(k)) xCount++; });
-    const openCount = Math.max(0, dayKeys.size - xCount);
-    $('#daySummary').textContent = `${day} · 발표 ${items.ann.length} · 전화 ${items.call.length} · 재통 ${items.cb.length} · 남은 ${openCount} · ✕ ${xCount}`;
+    $('#daySummary').textContent = `${day} · 발표 ${annOpen}${annX ? `(✕${annX})` : ''} · 전화 ${callOpen}${callX ? `(✕${callX})` : ''} · 재통 ${cbOpen}${cbX ? `(✕${cbX})` : ''}${xCount ? ` · 총 ✕${xCount}` : ''}`;
     const doneBtn = $('#dayDoneBtn');
     if (doneBtn) {
       const isDone = doneDaysSet().has(day);
@@ -139,7 +144,9 @@
     const ordered = [];
     const group = (title, list, cls) => {
       if (!list.length) return '';
-      return `<div class="day-group-title">${title} · ${list.length}</div>` + list.map(r => {
+      const openN = list.filter(r => !isX(r)).length;
+      const xN = list.length - openN;
+      return `<div class="day-group-title">${title} · ${openN}${xN ? ` (✕${xN})` : ''}</div>` + list.map(r => {
         const c = clientOf(r);
         const done = !!r.memoDone;
         const key = MC.clientKey(r);
