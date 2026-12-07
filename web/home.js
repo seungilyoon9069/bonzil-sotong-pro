@@ -466,7 +466,6 @@
     state.drawerRow = row || null;
     state.drawerSource = source || 'queue';
     $('#drawer').classList.remove('hidden');
-    $('#overlay').classList.remove('hidden');
     renderDrawer();
     const memo = $('#dwMemo'); if (memo) memo.value = '';
     setTimeout(() => { const m = $('#dwMemo'); if (m) m.focus(); }, 60);

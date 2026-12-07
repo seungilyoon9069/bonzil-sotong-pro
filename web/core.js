@@ -393,7 +393,6 @@
   $('#brandHome').onclick = () => App.go('home');
   $('#memoChip').onclick = () => { App.state.pages.settings ? App.state.pages.settings.open(true) : null; };
   $('#btnSettings').onclick = () => { App.state.pages.settings ? App.state.pages.settings.open() : null; };
-  $('#overlay').onclick = () => App.closeDrawer();
   $('#dwClose').onclick = () => App.closeDrawer();
 
   /* ── 스킨(테마) 전환 ─────────────────────────────────────── */
