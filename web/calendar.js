@@ -262,6 +262,24 @@
     const status = $('#calInformStatus');
     const toggle = $('#calInformToggle');
     const reopen = $('#calInformOpen');
+    const reset = $('#calInformReset');
+    const panel = $('#calInformPanel');
+    const layout = $('#calLayout');
+
+    const resetWidth = () => {
+      const defaultW = 320;
+      if (panel) {
+        panel.style.width = defaultW + 'px';
+        panel.style.removeProperty('height');
+      }
+      if (layout) layout.style.setProperty('--inform-w', defaultW + 'px');
+      const workGrid = $('.work-grid');
+      if (workGrid) workGrid.style.setProperty('--inform-w', defaultW + 'px');
+      try { localStorage.setItem('bonjil-inform-size', JSON.stringify({ w: defaultW })); } catch (e) { }
+      App.toast('인폼 너비를 기본 크기(320px)로 초기화했습니다.');
+    };
+
+    if (reset) reset.onclick = resetWidth;
     if (toggle) toggle.onclick = () => setCalInformOpen(false);
     if (reopen) reopen.onclick = () => setCalInformOpen(true);
     if (field) {
@@ -273,6 +291,28 @@
           if (status) status.textContent = '저장됨 · ' + new Date().toTimeString().slice(0, 5);
         } catch (e) { }
       });
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem('bonjil-inform-size') || 'null');
+      const w = (saved && saved.w) ? Math.min(Math.max(240, Number(saved.w)), Math.round(window.innerWidth * 0.45)) : 320;
+      if (layout) layout.style.setProperty('--inform-w', w + 'px');
+      if (panel) panel.style.width = w + 'px';
+    } catch (e) { }
+    if (panel && layout && typeof ResizeObserver !== 'undefined') {
+      let rt = null;
+      new ResizeObserver(() => {
+        if (panel.classList.contains('collapsed')) return;
+        const w = Math.round(panel.getBoundingClientRect().width);
+        const maxAllowed = Math.round(window.innerWidth * 0.48);
+        const clampedW = Math.min(Math.max(220, w), maxAllowed);
+        layout.style.setProperty('--inform-w', clampedW + 'px');
+        const workGrid = $('.work-grid');
+        if (workGrid) workGrid.style.setProperty('--inform-w', clampedW + 'px');
+        clearTimeout(rt);
+        rt = setTimeout(() => {
+          try { localStorage.setItem('bonjil-inform-size', JSON.stringify({ w: clampedW })); } catch (e) { }
+        }, 100);
+      }).observe(panel);
     }
     syncCalInform();
   }

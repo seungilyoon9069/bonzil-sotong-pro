@@ -271,10 +271,15 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
 .quick span{font-size:11px;color:var(--muted)}
 
 /* ── 달력 */
-.cal-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
-.cal-layout.with-inform{grid-template-columns:var(--inform-w,320px) minmax(0,1fr) 360px}
-@media (max-width:1180px){.cal-layout.with-inform{grid-template-columns:1fr}}
-.cal-card{padding-bottom:14px}
+.cal-layout{display:flex;gap:16px;align-items:flex-start}
+.cal-layout #calInformPanel{display:none}
+.cal-layout.with-inform #calInformPanel{display:flex;flex:0 0 auto;width:var(--inform-w,340px);min-width:240px;max-width:48vw;position:relative;top:auto;height:calc(100vh - 110px);resize:horizontal;overflow:hidden}
+.cal-layout.with-inform #calInformPanel textarea{resize:none}
+.cal-layout .cal-card{flex:1 1 0;min-width:0;padding-bottom:14px}
+.cal-layout .day-card{flex:0 0 360px;min-width:320px;max-width:380px}
+#calInformReset{font-size:10.5px;padding:2px 6px;border-radius:5px;color:var(--muted);border:1px solid var(--line)}
+#calInformReset:hover{background:#eef2f9;color:var(--ink);border-color:var(--blue-line)}
+@media (max-width:1280px){.cal-layout.with-inform{flex-direction:column}.cal-layout.with-inform #calInformPanel,.cal-layout .cal-card,.cal-layout .day-card{width:100%;max-width:100%}}
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px 10px;flex-wrap:wrap}
 .cal-nav{display:flex;align-items:center;gap:6px}
 .cal-nav .icon-btn{color:var(--ink-2);width:32px;height:32px;border:1px solid var(--line)}
