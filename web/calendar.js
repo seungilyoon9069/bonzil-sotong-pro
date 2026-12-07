@@ -95,22 +95,27 @@
       box.innerHTML = '<div class="empty small">이 날짜에 잡힌 일정이 없습니다.</div>';
       return;
     }
+    const ordered = [];
     const group = (title, list, cls) => {
       if (!list.length) return '';
       return `<div class="day-group-title">${title} · ${list.length}</div>` + list.map(r => {
         const c = clientOf(r);
         const done = !!r.memoDone;
-        return `<div class="day-item" data-key="${esc(MC.clientKey(r))}" data-day="${esc(r.day || '')}">
+        const idx = ordered.length;
+        ordered.push({ key: MC.clientKey(r), client: c, row: r });
+        return `<div class="day-item" data-idx="${idx}" data-key="${esc(MC.clientKey(r))}" data-day="${esc(r.day || '')}">
           <b>${esc(r.name)} ${r.time ? `<span class="badge time">${esc(r.time)}</span>` : ''} ${done ? '<span class="badge">기록됨</span>' : ''}</b>
           <span>${esc([(c || {}).manager, cls === 'ann' ? '발표일' : cls === 'cb' ? '재통 예약' : '전화 대상'].filter(Boolean).join(' · '))}</span>
         </div>`;
       }).join('');
     };
     box.innerHTML = group('발표', items.ann, 'ann') + group('재통', items.cb, 'cb') + group('전화', items.call, 'call');
+    state.calendarDrawerList = ordered.filter(x => x.client);
     $$('.day-item', box).forEach(el => el.onclick = () => {
-      const c = state.clients[el.dataset.key];
-      const r = rows().find(x => MC.clientKey(x) === el.dataset.key && x.day === el.dataset.day) || null;
-      if (c) state.pages.home.openDrawer(c, r);
+      const it = ordered[Number(el.dataset.idx)];
+      const c = (it && it.client) || state.clients[el.dataset.key];
+      const r = (it && it.row) || rows().find(x => MC.clientKey(x) === el.dataset.key && x.day === el.dataset.day) || null;
+      if (c) state.pages.home.openDrawer(c, r, 'calendar');
     });
   }
 

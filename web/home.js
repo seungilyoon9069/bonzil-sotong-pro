@@ -687,6 +687,19 @@
 
   function advance(client, completed, markSkip) {
     const src = state.drawerSource || 'queue';
+    if (src === 'calendar') {
+      const list = state.calendarDrawerList || [];
+      if (!list.length) return;
+      const idx = list.findIndex(x => x.client && MC.clientKey(x.client) === MC.clientKey(client));
+      const next = idx >= 0 ? list[idx + 1] : list[0];
+      if (next && next.client) {
+        openDrawer(next.client, next.row || null, 'calendar');
+      } else {
+        App.toast('이 날짜 목록의 마지막 업체입니다. 기록은 저장되었습니다.');
+        renderDrawer();
+      }
+      return;
+    }
     if (src === 'annChips' || src === 'newChips') {
       const list = src === 'annChips' ? todayAnnItems() : todayNewItems();
       if (!list.length) return;
