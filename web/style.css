@@ -272,6 +272,8 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
 
 /* ── 달력 */
 .cal-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+.cal-layout.with-inform{grid-template-columns:var(--inform-w,320px) minmax(0,1fr) 360px}
+@media (max-width:1180px){.cal-layout.with-inform{grid-template-columns:1fr}}
 .cal-card{padding-bottom:14px}
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px 10px;flex-wrap:wrap}
 .cal-nav{display:flex;align-items:center;gap:6px}

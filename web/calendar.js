@@ -175,11 +175,58 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
+  const INFORM_KEY = 'bonjil-inform-personal:pro';
+  const CAL_INFORM_CLOSED = 'bonjil-inform-cal-closed';
+
+  function setCalInformOpen(open) {
+    const layout = $('#calLayout');
+    const panel = $('#calInformPanel');
+    const reopen = $('#calInformOpen');
+    const toggle = $('#calInformToggle');
+    if (panel) panel.classList.toggle('collapsed', !open);
+    if (layout) layout.classList.toggle('with-inform', open);
+    if (reopen) reopen.classList.toggle('hidden', open);
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    try { localStorage.setItem(CAL_INFORM_CLOSED, open ? '0' : '1'); } catch (e) { }
+  }
+
+  function syncCalInform() {
+    const field = $('#calInformText');
+    if (!field) return;
+    try {
+      const saved = localStorage.getItem(INFORM_KEY);
+      if (saved != null && field.value !== saved) field.value = saved;
+      const closed = localStorage.getItem(CAL_INFORM_CLOSED) === '1';
+      setCalInformOpen(!closed);
+    } catch (e) { setCalInformOpen(true); }
+  }
+
+  function wireCalInform() {
+    const field = $('#calInformText');
+    const status = $('#calInformStatus');
+    const toggle = $('#calInformToggle');
+    const reopen = $('#calInformOpen');
+    if (toggle) toggle.onclick = () => setCalInformOpen(false);
+    if (reopen) reopen.onclick = () => setCalInformOpen(true);
+    if (field) {
+      field.addEventListener('input', () => {
+        try {
+          localStorage.setItem(INFORM_KEY, field.value);
+          const homeField = $('#informText');
+          if (homeField && homeField.value !== field.value) homeField.value = field.value;
+          if (status) status.textContent = '저장됨 · ' + new Date().toTimeString().slice(0, 5);
+        } catch (e) { }
+      });
+    }
+    syncCalInform();
+  }
+
   $('#calPrev').onclick = () => { view.m--; if (view.m < 1) { view.m = 12; view.y--; } render(); };
   $('#calNext').onclick = () => { view.m++; if (view.m > 12) { view.m = 1; view.y++; } render(); };
   $('#calToday').onclick = () => { const d = new Date(); view.y = d.getFullYear(); view.m = d.getMonth() + 1; view.selected = state.today; render(); };
   $('#icsMonth').onclick = () => download(`소통달력_${view.y}-${U.pad(view.m)}.ics`, buildIcs('month'));
   $('#icsAll').onclick = () => download('소통달력_전체.ics', buildIcs('all'));
+  wireCalInform();
 
-  App.register('calendar', { render, refresh: render });
+  App.register('calendar', { render: () => { if (state.tab !== 'calendar') return; syncCalInform(); renderMonth(); renderDay(); }, refresh: () => { if (state.tab !== 'calendar') return; syncCalInform(); renderMonth(); renderDay(); } });
 })();

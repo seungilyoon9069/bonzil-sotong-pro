@@ -296,6 +296,8 @@
       timer = setTimeout(() => {
         try {
           localStorage.setItem(INFORM_KEY, field.value);
+          const calField = $('#calInformText');
+          if (calField && calField.value !== field.value) calField.value = field.value;
           if (status) status.textContent = '이 PC에 자동 저장됨 · ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
         } catch (e) {
           if (status) status.textContent = '저장 실패 · 내용을 복사해 두세요';
@@ -685,6 +687,40 @@
     } catch (e) { App.toast(e.message, true); }
   }
 
+  function retreat(client) {
+    const src = state.drawerSource || 'queue';
+    if (src === 'calendar') {
+      const list = state.calendarDrawerList || [];
+      if (!list.length) return;
+      const idx = list.findIndex(x => x.client && MC.clientKey(x.client) === MC.clientKey(client));
+      const prev = idx > 0 ? list[idx - 1] : null;
+      if (prev && prev.client) openDrawer(prev.client, prev.row || null, 'calendar');
+      else App.toast('이 날짜 목록의 첫 번째 업체입니다.');
+      return;
+    }
+    if (src === 'annChips' || src === 'newChips') {
+      const list = src === 'annChips' ? todayAnnItems() : todayNewItems();
+      if (!list.length) return;
+      const idx = list.findIndex(x => x.client && MC.clientKey(x.client) === MC.clientKey(client));
+      const prev = idx > 0 ? list[idx - 1] : null;
+      if (prev && prev.client) openDrawer(prev.client, null, src);
+      else App.toast('목록의 첫 번째 업체입니다.');
+      return;
+    }
+    const list = activeQueueList();
+    if (!list.length) return;
+    const idx = list.findIndex(x => x.client && MC.clientKey(x.client) === MC.clientKey(client));
+    const prev = idx > 0 ? list[idx - 1] : null;
+    if (prev && prev.client) {
+      openDrawer(prev.client, prev.row, 'queue');
+      state.selectedRow = prev;
+      const rowEl = $(`.qrow[data-key="${CSS.escape(prev.key)}"]`);
+      if (rowEl) rowEl.scrollIntoView({ block: 'nearest' });
+    } else {
+      App.toast('이 목록의 첫 번째 업체입니다.');
+    }
+  }
+
   function advance(client, completed, markSkip) {
     const src = state.drawerSource || 'queue';
     if (src === 'calendar') {
@@ -950,6 +986,10 @@
   /* ── 이벤트 ──────────────────────────────────────────────── */
   $('#dwSaveMemo').onclick = saveMemoOnly;
   $('#dwCbSave').onclick = bookCallback;
+  $('#dwPrev').onclick = () => {
+    const c = state.clients[state.drawerKey];
+    if (c) retreat(c);
+  };
   $('#dwNext').onclick = () => {
     const c = state.clients[state.drawerKey];
     if (c) advance(c, false, true);
