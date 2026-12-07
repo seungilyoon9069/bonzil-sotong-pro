@@ -306,6 +306,39 @@
     };
     const toggle = $('#informToggle');
     if (toggle) toggle.onclick = () => setInformOpen($('#informPanel').classList.contains('collapsed'), false);
+    const subField = $('#informSubText');
+    const subToggle = $('#informSubToggle');
+    const SUB_KEY = 'bonjil-inform-sub:pro';
+    const SUB_CLOSED = 'bonjil-inform-sub-closed';
+    const setSubOpen = (open) => {
+      if (subField) subField.classList.toggle('hidden', !open);
+      if (subToggle) {
+        subToggle.textContent = open ? '접기' : '열기';
+        subToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      try { localStorage.setItem(SUB_CLOSED, open ? '0' : '1'); } catch (e) { }
+    };
+    if (subField) {
+      try {
+        subField.value = localStorage.getItem(SUB_KEY) || '';
+        if (localStorage.getItem(SUB_CLOSED) === '1') setSubOpen(false);
+      } catch (e) { }
+      let subTimer = null;
+      subField.oninput = () => {
+        const status = $('#informStatus');
+        if (status) status.textContent = '저장 중…';
+        clearTimeout(subTimer);
+        subTimer = setTimeout(() => {
+          try {
+            localStorage.setItem(SUB_KEY, subField.value);
+            const calSub = $('#calInformSubText');
+            if (calSub && calSub.value !== subField.value) calSub.value = subField.value;
+            if (status) status.textContent = '이 PC에 자동 저장됨 · ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+          } catch (e) { }
+        }, 250);
+      };
+    }
+    if (subToggle) subToggle.onclick = () => setSubOpen(subField && subField.classList.contains('hidden'));
     const reopen = $('#informOpen');
     if (reopen) reopen.onclick = () => setInformOpen(true, false);
     const nw = $('#informNewClient');

@@ -246,12 +246,32 @@
     try { localStorage.setItem(CAL_INFORM_CLOSED, open ? '0' : '1'); } catch (e) { }
   }
 
+  const INFORM_SUB_KEY = 'bonjil-inform-sub:pro';
+  const INFORM_SUB_CLOSED = 'bonjil-inform-sub-closed';
+
+  function setCalSubOpen(open) {
+    const subField = $('#calInformSubText');
+    const subToggle = $('#calInformSubToggle');
+    if (subField) subField.classList.toggle('hidden', !open);
+    if (subToggle) {
+      subToggle.textContent = open ? '접기' : '열기';
+      subToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    try { localStorage.setItem(INFORM_SUB_CLOSED, open ? '0' : '1'); } catch (e) { }
+  }
+
   function syncCalInform() {
     const field = $('#calInformText');
+    const subField = $('#calInformSubText');
     if (!field) return;
     try {
       const saved = localStorage.getItem(INFORM_KEY);
       if (saved != null && field.value !== saved) field.value = saved;
+      if (subField) {
+        const subSaved = localStorage.getItem(INFORM_SUB_KEY);
+        if (subSaved != null && subField.value !== subSaved) subField.value = subSaved;
+        setCalSubOpen(localStorage.getItem(INFORM_SUB_CLOSED) !== '1');
+      }
       const closed = localStorage.getItem(CAL_INFORM_CLOSED) === '1';
       setCalInformOpen(!closed);
     } catch (e) { setCalInformOpen(true); }
@@ -259,6 +279,8 @@
 
   function wireCalInform() {
     const field = $('#calInformText');
+    const subField = $('#calInformSubText');
+    const subToggle = $('#calInformSubToggle');
     const status = $('#calInformStatus');
     const toggle = $('#calInformToggle');
     const reopen = $('#calInformOpen');
@@ -282,12 +304,23 @@
     if (reset) reset.onclick = resetWidth;
     if (toggle) toggle.onclick = () => setCalInformOpen(false);
     if (reopen) reopen.onclick = () => setCalInformOpen(true);
+    if (subToggle) subToggle.onclick = () => setCalSubOpen(subField && subField.classList.contains('hidden'));
     if (field) {
       field.addEventListener('input', () => {
         try {
           localStorage.setItem(INFORM_KEY, field.value);
           const homeField = $('#informText');
           if (homeField && homeField.value !== field.value) homeField.value = field.value;
+          if (status) status.textContent = '저장됨 · ' + new Date().toTimeString().slice(0, 5);
+        } catch (e) { }
+      });
+    }
+    if (subField) {
+      subField.addEventListener('input', () => {
+        try {
+          localStorage.setItem(INFORM_SUB_KEY, subField.value);
+          const homeSub = $('#informSubText');
+          if (homeSub && homeSub.value !== subField.value) homeSub.value = subField.value;
           if (status) status.textContent = '저장됨 · ' + new Date().toTimeString().slice(0, 5);
         } catch (e) { }
       });
