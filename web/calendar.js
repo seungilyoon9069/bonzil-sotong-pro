@@ -41,8 +41,22 @@
     renderDay();
   }
 
+  function doneDaysKey() { return 'bonjil-cal-done-days:' + ((state.memo && state.memo.path) || 'default'); }
+  function doneDaysSet() {
+    try { return new Set(JSON.parse(localStorage.getItem(doneDaysKey()) || '[]')); }
+    catch (e) { return new Set(); }
+  }
+  function toggleDoneDay(day) {
+    const set = doneDaysSet();
+    const adding = !set.has(day);
+    if (adding) set.add(day); else set.delete(day);
+    try { localStorage.setItem(doneDaysKey(), JSON.stringify([...set])); } catch (e) { }
+    return adding;
+  }
+
   function renderGrid() {
     const grid = $('#calGrid');
+    const doneSet = doneDaysSet();
     const cells = [];
     ['일', '월', '화', '수', '목', '금', '토'].forEach((d, i) => {
       cells.push(`<div class="cal-dow ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</div>`);
@@ -65,8 +79,9 @@
       if (cbCount) pushTag('cb', `재통 ${cbCount}`);
       const more = (annCount + callCount + cbCount) - tags.length;
       const decToday = Object.values(state.clients || {}).filter(c => c.decision && ((c.history || [])[0] || {}).day === iso).length;
-      cells.push(`<div class="cal-cell${inMonth ? '' : ' out'}${iso === today ? ' today' : ''}${iso === view.selected ? ' sel' : ''}" data-day="${iso}" tabindex="0">
-        <div class="cal-day"><span>${d.getDate()}</span>${decToday ? '<em>★</em>' : ''}</div>
+      const isDoneDay = doneSet.has(iso);
+      cells.push(`<div class="cal-cell${inMonth ? '' : ' out'}${iso === today ? ' today' : ''}${iso === view.selected ? ' sel' : ''}${isDoneDay ? ' done-day' : ''}" data-day="${iso}" tabindex="0">
+        <div class="cal-day"><span>${d.getDate()}</span>${decToday ? '<em>★</em>' : ''}${isDoneDay ? '<span class="cal-done-badge">✓ 끝</span>' : ''}</div>
         <div class="cal-tags">${tags.join('')}${more > 0 ? `<span class="cal-more">+${more}</span>` : ''}</div>
       </div>`);
     }
@@ -90,6 +105,18 @@
     const items = dayItems(day);
     const total = items.ann.length + items.call.length + items.cb.length;
     $('#daySummary').textContent = `${day} · 발표 ${items.ann.length} · 전화 ${items.call.length} · 재통 ${items.cb.length}`;
+    const doneBtn = $('#dayDoneBtn');
+    if (doneBtn) {
+      const isDone = doneDaysSet().has(day);
+      doneBtn.classList.toggle('on', isDone);
+      doneBtn.textContent = isDone ? '✓ 건질거 없음 (해제)' : '✓ 건질거 없음';
+      doneBtn.onclick = () => {
+        const added = toggleDoneDay(day);
+        App.toast(added ? `${day} · 건질거 없음으로 표시했습니다.` : `${day} · 표시를 해제했습니다.`);
+        renderGrid();
+        renderDay();
+      };
+    }
     const box = $('#dayList');
     if (!total) {
       box.innerHTML = '<div class="empty small">이 날짜에 잡힌 일정이 없습니다.</div>';
