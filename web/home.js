@@ -506,6 +506,13 @@
       priBtn.textContent = priority ? '주요업체 해제' : '주요업체 지정';
       priBtn.classList.toggle('on', priority);
     }
+    const xTop = $('#dwXTop');
+    if (xTop) {
+      const marked = isXVendor(c);
+      xTop.classList.toggle('on', marked);
+      xTop.textContent = marked ? '✕ 해제' : '✕ 제외';
+      xTop.onclick = () => statusAct('xmark', c);
+    }
     const done = App.zz && App.zz.ledger
       ? App.zz.ledger.month().some(e => e.key === state.drawerKey)
       : false;

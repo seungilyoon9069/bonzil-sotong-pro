@@ -83,11 +83,12 @@
       const dayKeys = new Set([...items.ann, ...items.call, ...items.cb].map(r => MC.clientKey(r)).filter(Boolean));
       let xCount = 0;
       dayKeys.forEach(k => { if (xSet.has(k)) xCount++; });
+      const openCount = Math.max(0, dayKeys.size - xCount);
       const allX = dayKeys.size > 0 && xCount === dayKeys.size;
       const isDoneDay = doneSet.has(iso) || allX;
       const xBadge = isDoneDay
         ? '<span class="cal-x-all">✕</span>'
-        : (xCount > 0 ? `<span class="cal-x-part">✕${xCount}</span>` : '');
+        : (dayKeys.size > 0 ? `<span class="cal-x-mix"><b class="open">남은 ${openCount}</b><b class="x">✕${xCount}</b></span>` : '');
       cells.push(`<div class="cal-cell${inMonth ? '' : ' out'}${iso === today ? ' today' : ''}${iso === view.selected ? ' sel' : ''}${isDoneDay ? ' done-day' : ''}" data-day="${iso}" tabindex="0">
         <div class="cal-day"><span>${d.getDate()}</span>${decToday ? '<em>★</em>' : ''}${xBadge}</div>
         <div class="cal-tags">${tags.join('')}${more > 0 ? `<span class="cal-more">+${more}</span>` : ''}</div>
@@ -112,7 +113,12 @@
     $('#dayTitle').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;
     const items = dayItems(day);
     const total = items.ann.length + items.call.length + items.cb.length;
-    $('#daySummary').textContent = `${day} · 발표 ${items.ann.length} · 전화 ${items.call.length} · 재통 ${items.cb.length}`;
+    const xSet = App.xMark ? App.xMark.xSet() : new Set();
+    const dayKeys = new Set([...items.ann, ...items.call, ...items.cb].map(r => MC.clientKey(r)).filter(Boolean));
+    let xCount = 0;
+    dayKeys.forEach(k => { if (xSet.has(k)) xCount++; });
+    const openCount = Math.max(0, dayKeys.size - xCount);
+    $('#daySummary').textContent = `${day} · 발표 ${items.ann.length} · 전화 ${items.call.length} · 재통 ${items.cb.length} · 남은 ${openCount} · ✕ ${xCount}`;
     const doneBtn = $('#dayDoneBtn');
     if (doneBtn) {
       const isDone = doneDaysSet().has(day);
@@ -130,7 +136,6 @@
       box.innerHTML = '<div class="empty small">이 날짜에 잡힌 일정이 없습니다.</div>';
       return;
     }
-    const xSet = App.xMark ? App.xMark.xSet() : new Set();
     const ordered = [];
     const group = (title, list, cls) => {
       if (!list.length) return '';
