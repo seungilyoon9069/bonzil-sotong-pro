@@ -343,3 +343,95 @@ def open_path(path: Path) -> None:
         subprocess.Popen(["open", str(p)])
     else:
         subprocess.Popen(["xdg-open", str(p)])
+
+
+def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300) -> list[dict]:
+    """실제 브라우저로 네이버 모바일 플레이스 검색 결과를 스크롤해 최대 300위까지 수집한다."""
+    import urllib.parse
+
+    ok, _ = _playwright_ok()
+    if not ok:
+        return []
+    q = urllib.parse.quote(keyword)
+    url = f"https://m.place.naver.com/place/list?query={q}"
+    if x and y:
+        url += f"&x={x}&y={y}"
+
+    collected: list[dict] = []
+    seen: set[str] = set()
+
+    def _absorb(obj):
+        if isinstance(obj, dict):
+            if obj.get("id") and obj.get("name") and ("visitorReviewsTotal" in obj or "visitorReviewCount" in obj or "category" in obj):
+                pid = str(obj["id"])
+                if pid not in seen:
+                    seen.add(pid)
+                    collected.append(obj)
+            for v in obj.values():
+                if isinstance(v, (dict, list)):
+                    _absorb(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                if isinstance(v, (dict, list)):
+                    _absorb(v)
+
+    with _lock:
+        try:
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as p:
+                br = None
+                for ch in ("msedge", "chrome", None):
+                    try:
+                        kw = {"headless": True}
+                        if ch:
+                            kw["channel"] = ch
+                        br = p.chromium.launch(**kw)
+                        break
+                    except Exception:
+                        continue
+                if not br:
+                    return []
+                try:
+                    ctx = br.new_context(user_agent=MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
+                    page = ctx.new_page()
+
+                    def on_resp(resp):
+                        if "graphql" in resp.url:
+                            try:
+                                _absorb(resp.json())
+                            except Exception:
+                                pass
+
+                    page.on("response", on_resp)
+                    page.goto(url, wait_until="domcontentloaded", timeout=20000)
+                    page.wait_for_timeout(1500)
+                    try:
+                        ap = page.evaluate("() => window.__APOLLO_STATE__ || null")
+                        if ap:
+                            _absorb(ap)
+                    except Exception:
+                        pass
+
+                    last_cnt = len(collected)
+                    stale = 0
+                    for _ in range(12):
+                        if len(collected) >= depth:
+                            break
+                        page.evaluate("""() => {
+                            const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
+                            if (sc) sc.scrollTop = sc.scrollHeight;
+                            window.scrollTo(0, document.body.scrollHeight);
+                        }""")
+                        page.wait_for_timeout(900)
+                        if len(collected) == last_cnt:
+                            stale += 1
+                            if stale >= 2:
+                                break
+                        else:
+                            stale = 0
+                            last_cnt = len(collected)
+                finally:
+                    br.close()
+        except Exception:
+            return collected
+    return collected[:depth]

@@ -150,18 +150,21 @@
       return `<th><div>${esc(d.slice(5))}</div><div class="rk-rev">방${h.visitor_reviews ?? '-'} · 블${h.blog_reviews ?? '-'}${maxTot ? ` · ~${maxTot}위` : ''}</div></th>`;
     }).join('');
 
+    const vols = currentRec.volumes || {};
     const bodyRows = kws.map(kw => {
+      const v = vols[kw];
+      const vTxt = typeof v === 'number' && v > 0 ? `${v.toLocaleString()}건` : '-';
       const cells = dates.map((d, idx) => {
         const entry = ((hist[d] || {}).ranks || {})[kw];
         const prevD = dates[idx + 1];
         const prevEntry = prevD ? ((hist[prevD] || {}).ranks || {})[kw] : null;
         return rankCell(entry, prevEntry);
       }).join('');
-      return `<tr><td class="rk-kw"><button type="button" class="rk-kw-btn" data-kw="${esc(kw)}">${esc(kw)}</button></td>${cells}</tr>`;
+      return `<tr><td class="rk-kw"><button type="button" class="rk-kw-btn" data-kw="${esc(kw)}">${esc(kw)}</button></td><td class="rk-vol">${vTxt}</td>${cells}</tr>`;
     }).join('');
 
     $('#rkTableWrap').innerHTML = dates.length
-      ? `<table class="rk-table"><thead><tr><th>키워드 (상위 순위순)</th>${headCols}</tr></thead><tbody>${bodyRows}</tbody></table>`
+      ? `<table class="rk-table"><thead><tr><th>키워드 (상위 순위순)</th><th>월간 검색량</th>${headCols}</tr></thead><tbody>${bodyRows}</tbody></table>`
       : '<div class="empty small">조회 기록이 없습니다.</div>';
 
     $$('.rk-kw-btn', $('#rkTableWrap')).forEach(b => b.onclick = () => showTop(b.dataset.kw));

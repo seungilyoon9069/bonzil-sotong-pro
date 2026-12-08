@@ -42,6 +42,9 @@ DEFAULTS = {
     # AI (진단·브리핑·답장 공용)
     "GEMINI_API_KEY": "",
     "ANTHROPIC_API_KEY": "",
+    "NAVER_AD_CUSTOMER_ID": "",
+    "NAVER_AD_API_KEY": "",
+    "NAVER_AD_SECRET_KEY": "",
     "MODEL_GEMINI": "gemini-2.5-flash",
     "MODEL_CLAUDE": "claude-sonnet-4-5",
     "MAX_TOKENS": "12000",
@@ -173,6 +176,7 @@ def public_settings() -> dict:
         "model_claude": v["MODEL_CLAUDE"],
         "has_gemini": bool(v["GEMINI_API_KEY"].strip()),
         "has_anthropic": bool(v["ANTHROPIC_API_KEY"].strip()),
+        "has_naver_ad": bool(v["NAVER_AD_CUSTOMER_ID"].strip() and v["NAVER_AD_API_KEY"].strip() and v["NAVER_AD_SECRET_KEY"].strip()),
         "call_goal": as_int("CALL_GOAL", 60),
         "studio_dir": v["STUDIO_DIR"],
         "port": v["PORT"],

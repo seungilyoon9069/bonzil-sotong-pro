@@ -11,7 +11,7 @@ import json
 import re
 from pathlib import Path
 
-from . import collector, config, naver
+from . import collector, config, naver, searchad
 from .util import now, to_int
 
 TRACKER_DIR = config.DATA / "rank-tracker"
@@ -148,6 +148,10 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> d
     today = now().strftime("%Y-%m-%d")
     day_ranks: dict[str, dict] = {}
     latest_top: dict[str, list] = rec.get("latest_top") or {}
+
+    vols = searchad.fetch_volumes(rec["keywords"])
+    if vols:
+        rec["volumes"] = {**(rec.get("volumes") or {}), **vols}
 
     for kw in rec["keywords"]:
         log(f"순위 조회: {kw}")

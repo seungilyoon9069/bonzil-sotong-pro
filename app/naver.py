@@ -339,47 +339,19 @@ def search_places(keyword: str, x=None, y=None, depth: int = 100) -> dict:
         seen.add(pid)
         uniq.append(it)
 
-    # 100위 밖(최대 300위)까지 GraphQL API로 페이지 넘겨 수집
-    _gql_query = """query getPlacesList($input: PlacesInput) {
-  places(input: $input) {
-    items {
-      id name category visitorReviewsTotal visitorReviewCount blogCafeReviewCount
-      bookingUrl hasBooking talktalkUrl
-    }
-  }
-}"""
-    page_guard = 0
-    while len(uniq) < depth and page_guard < 4:
-        page_guard += 1
-        next_start = len(uniq) + 1
-        p_ordered = []
+    # 100위 밖(최대 300위)까지 필요할 때만 실제 브라우저 스크롤로 추가 수집
+    if len(uniq) < depth and depth > 80:
         try:
-            g_inp = {"query": keyword, "start": next_start, "display": 100}
-            if x and y:
-                g_inp["x"] = str(x)
-                g_inp["y"] = str(y)
-            resp = net.post_json(
-                "https://pcmap-api.place.naver.com/place/graphql",
-                {"operationName": "getPlacesList", "variables": {"input": g_inp}, "query": _gql_query},
-                timeout=20,
-            )
-            if isinstance(resp, dict):
-                p_ordered = ((resp.get("data") or {}).get("places") or {}).get("items") or []
+            from . import browser as _br
+            more = _br.scroll_place_list(keyword, x=x, y=y, depth=depth)
+            for it in more:
+                pid = str(it.get("id") or "")
+                if not pid or pid in seen:
+                    continue
+                seen.add(pid)
+                uniq.append(it)
         except Exception:
-            p_ordered = []
-
-        if not p_ordered:
-            break
-        added = 0
-        for it in p_ordered:
-            pid = str(it.get("id") or "")
-            if not pid or pid in seen:
-                continue
-            seen.add(pid)
-            uniq.append(it)
-            added += 1
-        if added == 0:
-            break
+            pass
 
     return {"keyword": keyword, "total_returned": len(uniq), "items": uniq[:depth]}
 

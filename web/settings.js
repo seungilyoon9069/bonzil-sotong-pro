@@ -71,6 +71,12 @@
     const el = $('#setKeyState');
     if (k.has_key) { el.className = 'memo-state ok'; el.textContent = `Gemini 연결됨 · ${k.source} · ${k.model}`; }
     else { el.className = 'memo-state'; el.textContent = 'Gemini 키가 없습니다. 기본 엔진과 복붙 모드는 키 없이 동작합니다.'; }
+    const s = (state.health && state.health.settings) || {};
+    const nAd = $('#setNaverAdState');
+    if (nAd) {
+      nAd.className = s.has_naver_ad ? 'memo-state ok' : 'memo-state';
+      nAd.textContent = s.has_naver_ad ? '연결됨 · 순위 추적 시 월간 검색량 자동 조회' : '미연결 · searchad.naver.com 에서 무료 발급 후 입력';
+    }
   }
 
   function renderStudio(st) {
@@ -179,6 +185,9 @@
     };
     if ($('#setStudioDir').value.trim()) payload.STUDIO_DIR = $('#setStudioDir').value.trim();
     if ($('#setKey').value.trim()) payload.GEMINI_API_KEY = $('#setKey').value.trim();
+    if ($('#setNaverAdCid') && $('#setNaverAdCid').value.trim()) payload.NAVER_AD_CUSTOMER_ID = $('#setNaverAdCid').value.trim();
+    if ($('#setNaverAdKey') && $('#setNaverAdKey').value.trim()) payload.NAVER_AD_API_KEY = $('#setNaverAdKey').value.trim();
+    if ($('#setNaverAdSec') && $('#setNaverAdSec').value.trim()) payload.NAVER_AD_SECRET_KEY = $('#setNaverAdSec').value.trim();
     try {
       const d = await App.api('/api/settings', { method: 'POST', body: payload });
       state.health = Object.assign({}, state.health, { settings: d.settings, key: d.key, studio: d.studio });
