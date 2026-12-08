@@ -305,6 +305,41 @@
     } catch (e) { App.toast(e.message, true); }
   };
 
+  async function loadHistory() {
+    try {
+      const d = await api('/api/diag/history');
+      const items = d.items || [];
+      const card = $('#diagCompareCard');
+      if (!card) return;
+      card.classList.toggle('hidden', items.length < 2);
+      if (items.length < 2) return;
+      const opts = items.map(it =>
+        `<option value="${esc(it.path)}">${esc(it.name)} · ${esc(it.saved_at)} (${it.score}점 ${esc(it.grade)}등급)</option>`
+      ).join('');
+      const bSel = $('#dgCmpBefore'), aSel = $('#dgCmpAfter');
+      bSel.innerHTML = opts;
+      aSel.innerHTML = opts;
+      // 같은 업체 스냅샷이 2개 이상이면 최신과 그 직전을 자동 선택
+      const first = items[0];
+      const prevSame = items.find((it, idx) => idx > 0 && it.name === first.name);
+      aSel.value = first.path;
+      bSel.value = (prevSame || items[1]).path;
+    } catch (e) { /* 조용히 */ }
+  }
+
+  const cmpBtn = $('#dgCmpRun');
+  if (cmpBtn) cmpBtn.onclick = async () => {
+    const bp = $('#dgCmpBefore').value, ap = $('#dgCmpAfter').value;
+    if (!bp || !ap || bp === ap) return App.toast('서로 다른 두 시점의 진단을 골라 주세요.', true);
+    showLog('전·후 비교 리포트 생성 중');
+    try {
+      const { job } = await api('/api/diag/compare', { method: 'POST', body: { before_path: bp, after_path: ap } });
+      dg.reportJob = job;
+      poll(job, j => { showResult(j); loadRecent(); },
+        j => App.toast(j.error || '비교 리포트 생성에 실패했습니다.', true));
+    } catch (e) { App.toast(e.message, true); }
+  };
+
   async function loadRecent() {
     try {
       const d = await api('/api/diag/recent');
@@ -324,6 +359,7 @@
         $('#diagRecentCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
     } catch (e) { /* 조용히 */ }
+    loadHistory();
   }
 
   /* ── 업체에서 넘어오기 ──────────────────────────────────── */

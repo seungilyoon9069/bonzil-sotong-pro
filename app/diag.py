@@ -248,3 +248,56 @@ def recent_reports(limit: int = 20) -> list[dict]:
             "has_report": bool(res.exists()),
         })
     return out
+
+
+def list_history(limit: int = 80) -> list[dict]:
+    out = []
+    root = config.OUTPUT
+    if not root.exists():
+        return out
+    for d in [p for p in root.iterdir() if p.is_dir()]:
+        hdir = d / "history"
+        files = sorted(hdir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True) if hdir.exists() else []
+        if not files and (d / "report_data.json").exists():
+            files = [d / "report_data.json"]
+        for fp in files:
+            try:
+                raw = json.loads(fp.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            data = raw.get("data") if isinstance(raw.get("data"), dict) else raw
+            sc = (data or {}).get("score") or {}
+            name = raw.get("name") or (data or {}).get("business_name") or d.name
+            dt = raw.get("date") or (data or {}).get("date") or _dt.datetime.fromtimestamp(fp.stat().st_mtime).strftime("%Y-%m-%d")
+            saved_at = raw.get("saved_at") or _dt.datetime.fromtimestamp(fp.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+            out.append({
+                "path": str(fp),
+                "name": name,
+                "date": dt,
+                "saved_at": saved_at[:16].replace("T", " "),
+                "score": int(sc.get("total") or 0),
+                "grade": str(sc.get("grade") or "-"),
+                "mtime": fp.stat().st_mtime,
+            })
+    out.sort(key=lambda x: x["mtime"], reverse=True)
+    return out[:limit]
+
+
+def start_compare(before_path: str, after_path: str) -> dict:
+    bp, ap = Path(before_path or ""), Path(after_path or "")
+    if not bp.exists() or not ap.exists():
+        raise ValueError("비교할 이전/이후 진단 기록 파일을 찾을 수 없습니다.")
+    job = new_job("compare")
+
+    def work():
+        b_raw = json.loads(bp.read_text(encoding="utf-8"))
+        a_raw = json.loads(ap.read_text(encoding="utf-8"))
+        if "data" not in b_raw:
+            b_raw = {"name": b_raw.get("business_name", ""), "date": b_raw.get("date", ""), "data": b_raw}
+        if "data" not in a_raw:
+            a_raw = {"name": a_raw.get("business_name", ""), "date": a_raw.get("date", ""), "data": a_raw}
+        job_log(job, f"{a_raw.get('name') or b_raw.get('name')} 전·후 비교 리포트를 만듭니다.")
+        meta = report_mod.generate_compare(b_raw, a_raw, config.public_settings(), log=lambda m: job_log(job, m))
+        job_done(job, meta)
+    run_bg(job, work)
+    return job

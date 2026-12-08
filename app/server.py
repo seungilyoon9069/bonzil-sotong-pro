@@ -278,6 +278,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/diag/recent":
             self._json({"ok": True, "items": diag.recent_reports()})
             return
+        if path == "/api/diag/history":
+            self._json({"ok": True, "items": diag.list_history()})
+            return
         if path == "/api/contract/state":
             self._json({"ok": True, **contract.templates_state(),
                         "company": config.get("COMPANY", "(주)본질을 더하다")})
@@ -713,6 +716,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/diag/report":
             job = diag.start_report(body.get("job_id") or "")
+            self._json({"ok": True, "job": job["id"]})
+            return
+        if path == "/api/diag/compare":
+            job = diag.start_compare(body.get("before_path") or "", body.get("after_path") or "")
             self._json({"ok": True, "job": job["id"]})
             return
         if path == "/api/diag/demo":

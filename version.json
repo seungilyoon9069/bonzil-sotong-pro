@@ -1,5 +1,5 @@
 {
- "version": "3.2.33",
- "build": "20261208-1332",
- "notes": "네이버 플레이스 톡톡 연결 판정 보완(base·chatBotUrl·Apollo 전체·talk.naver.com 링크까지 확인)"
+ "version": "3.2.34",
+ "build": "20261208-1350",
+ "notes": "1개월 자가 개선 전·후 비교 리포트(점수·퍼널·지표 변화 PDF·이미지) 기능 추가"
 }
