@@ -627,40 +627,7 @@ def _fill_section(raw: bytes, data: dict, log: dict) -> bytes:
             log[field] = {"before": old, "after": merged, "label": label}
         pos2 = vi
 
-    # 마지막 장 서명란 — '광고주 (갑)' 아래 업체명·대표자
-    sig = next((k for k, t in enumerate(labels) if t.replace(" ", "").startswith("광고주(")), None)
-    if sig is not None:
-        own = str(data.get("own_company") or "")
-        label_idx = [k for k in range(sig, len(paras))
-                     if paras[k].cell and paras[k].plain() == "업체명"]
-        target = None
-        for k in label_idx:
-            vi = _next_cell(paras, k)
-            if vi is None:
-                target = k
-                break
-            cur = paras[vi].plain()
-            if own and own in cur:       # (을) 우리 회사 칸은 건드리지 않는다
-                continue
-            if "본질" in cur or "법인등록번호" in cur:
-                continue
-            target = k
-        if target is not None and data.get("company"):
-            vi = _next_cell(paras, target)
-            if vi is not None and paras[vi].text.rstrip("\r") != str(data.get("company") or ""):
-                before = paras[vi].text.rstrip("\r")
-                _set_text(recs, paras, paras[vi], str(data.get("company") or ""))
-                log["sign_company"] = {"before": before, "after": str(data.get("company") or ""), "label": "업체명"}
-            rep = _find_cell(paras, "대표자", target)
-            if rep is not None:
-                vi = _next_cell(paras, rep)
-                if vi is not None:
-                    cur = paras[vi].plain()
-                    want = str(data.get("rep") or "")
-                    if cur != want and "서명" not in cur:
-                        before = paras[vi].text.rstrip("\r")
-                        _set_text(recs, paras, paras[vi], want)
-                        log["sign_rep"] = {"before": before, "after": want, "label": "대표자"}
+    # 서명란('광고사 (을)' / '광고주 (갑)')은 양식 원본 그대로 두고 건드리지 않는다.
 
     # 서명일 — '2026년   01월   00일' 모양 문단
     sign = _as_date(data.get("sign_date"))
