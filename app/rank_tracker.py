@@ -17,9 +17,24 @@ from .util import now, to_int
 TRACKER_DIR = config.DATA / "rank-tracker"
 
 _FEATURE_HINTS = (
-    "독채", "풀빌라", "온수풀", "스파", "자쿠지", "애견", "반려견",
-    "한옥", "바베큐", "키즈", "가족", "커플", "오션뷰", "계곡", "글램핑", "감성"
+    "한옥", "독채", "풀빌라", "온수풀", "스파", "자쿠지", "애견", "반려견",
+    "바베큐", "키즈", "가족", "커플", "오션뷰", "계곡", "글램핑", "감성"
 )
+
+_NEIGHBOR_REGIONS = {
+    "강화도": ["강화", "김포", "인천"],
+    "강화": ["강화도", "김포", "인천"],
+    "김포": ["강화도", "강화"],
+    "가평": ["청평", "춘천", "남양주"],
+    "양평": ["홍천", "가평"],
+    "양양": ["속초", "강릉"],
+    "속초": ["양양", "고성"],
+    "강릉": ["양양", "평창"],
+    "태안": ["안면도", "서산"],
+    "거제도": ["거제", "통영"],
+    "경주": ["포항", "울산"],
+    "여수": ["순천", "남해"],
+}
 
 
 def _dir() -> Path:
@@ -31,37 +46,48 @@ def _safe_pid(pid: str) -> str:
     return re.sub(r"[^0-9A-Za-z_-]", "", str(pid or ""))
 
 
-def extract_keywords(place: dict) -> list[str]:
+def extract_keywords(place: dict, ugc_titles: list[str] | None = None) -> list[str]:
     addr = place.get("road_address") or place.get("address") or ""
     cat = place.get("category") or "펜션"
     search_cat = "펜션" if "민박" in cat else cat
     area_kws = collector._area_keywords(addr, search_cat)
 
-    # 핵심 지역명(예: 강화도, 가평 등) 추출
-    base_region = ""
-    if area_kws:
-        base_region = area_kws[0].replace(f" {search_cat}", "").strip()
+    # 지역 후보: 기본 지역 + 인접 지역 + 블로그 제목 속 지역
+    regions: list[str] = []
+    for ak in area_kws:
+        r = ak.replace(f" {search_cat}", "").strip()
+        if r and r not in regions:
+            regions.append(r)
+    if regions:
+        for nb in _NEIGHBOR_REGIONS.get(regions[0], []):
+            if nb not in regions:
+                regions.append(nb)
+
+    raw_tags = " ".join(place.get("keywords") or []) + " " + (place.get("description") or "") + " " + " ".join(ugc_titles or [])
+    feats = [f for f in _FEATURE_HINTS if f in raw_tags]
 
     kws: list[str] = []
     name = (place.get("name") or "").strip()
     if name:
         kws.append(name)
-    for k in area_kws:
-        if k not in kws:
-            kws.append(k)
 
-    # 대표키워드 + 특징 조합
-    raw_tags = " ".join(place.get("keywords") or []) + " " + (place.get("description") or "")
-    if base_region:
-        for feat in _FEATURE_HINTS:
-            if feat in raw_tags:
-                cand = f"{base_region} {feat}{search_cat}" if feat in ("독채", "한옥", "키즈", "가족", "커플", "감성") else f"{base_region} {feat} {search_cat}"
-                if cand not in kws:
-                    kws.append(cand)
-        if f"{base_region} {search_cat} 추천" not in kws:
-            kws.append(f"{base_region} {search_cat} 추천")
+    # 1) 핵심 지역 + 특징 조합 (띄어쓰기 없는 형태 우선: 애드로그 기준)
+    for reg in regions[:3]:
+        for feat in feats[:4]:
+            cand = f"{reg}{feat}{search_cat}"
+            if cand not in kws:
+                kws.append(cand)
+        if feats and f"{reg}{feats[0]}" not in kws:
+            kws.append(f"{reg}{feats[0]}")
 
-    return kws[:12]
+    # 2) 지역 + 업종 / 숙소 / 추천
+    for reg in regions[:4]:
+        for suffix in (search_cat, f"{search_cat}추천", "숙소"):
+            cand = f"{reg}{suffix}"
+            if cand not in kws:
+                kws.append(cand)
+
+    return kws[:20]
 
 
 def _booking_rank(items: list[dict], pid: str) -> int | None:
@@ -104,7 +130,12 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> d
 
     kw_list = [k.strip() for k in (keywords or []) if k and k.strip()]
     if not kw_list:
-        kw_list = rec.get("keywords") or extract_keywords(place)
+        if rec.get("keywords"):
+            kw_list = rec["keywords"]
+        else:
+            log("블로그 후기 제목에서 노출 키워드 단서 수집 중")
+            ugc_titles = naver.fetch_ugc_titles(pid, ptype)
+            kw_list = extract_keywords(place, ugc_titles=ugc_titles)
     # 중복 제거
     seen = set()
     uniq_kws = []
