@@ -273,3 +273,25 @@ def site_audit(url: str) -> dict:
             pass
     out["robots_bots"] = _robots_rules(out.get("robots_txt") or "")
     return out
+
+
+def post_json(url: str, payload: dict | list, *, ua: str = MOBILE_UA, timeout: float = 20.0,
+              referer: str = "https://m.place.naver.com/") -> dict | list:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {
+        "User-Agent": ua,
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.6",
+        "Origin": "https://m.place.naver.com",
+        "Referer": referer,
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read(4_000_000)
+        enc = (r.headers.get("Content-Encoding") or "").lower()
+        if enc == "gzip":
+            raw = gzip.decompress(raw)
+        elif enc == "deflate":
+            raw = zlib.decompress(raw)
+    return json.loads(raw.decode("utf-8", "replace"))

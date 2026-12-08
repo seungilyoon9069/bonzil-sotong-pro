@@ -339,32 +339,38 @@ def search_places(keyword: str, x=None, y=None, depth: int = 100) -> dict:
         seen.add(pid)
         uniq.append(it)
 
-    # 100위 밖(최대 300위)까지 페이지 넘겨 수집
+    # 100위 밖(최대 300위)까지 GraphQL API로 페이지 넘겨 수집
+    _gql_query = """query getPlacesList($input: PlacesInput) {
+  places(input: $input) {
+    items {
+      id name category visitorReviewsTotal visitorReviewCount blogCafeReviewCount
+      bookingUrl hasBooking talktalkUrl
+    }
+  }
+}"""
     page_guard = 0
-    while len(uniq) < depth and page_guard < 5:
+    while len(uniq) < depth and page_guard < 4:
         page_guard += 1
         next_start = len(uniq) + 1
-        p_url = f"https://m.place.naver.com/place/list?query={q}&start={next_start}"
-        if x and y:
-            p_url += f"&x={x}&y={y}"
+        p_ordered = []
         try:
-            _, p_html = net.fetch_text(p_url, timeout=20, referer="https://m.place.naver.com/")
-            p_ap = apollo_of(p_html)
+            g_inp = {"query": keyword, "start": next_start, "display": 100}
+            if x and y:
+                g_inp["x"] = str(x)
+                g_inp["y"] = str(y)
+            resp = net.post_json(
+                "https://pcmap-api.place.naver.com/place/graphql",
+                {"operationName": "getPlacesList", "variables": {"input": g_inp}, "query": _gql_query},
+                timeout=20,
+            )
+            if isinstance(resp, dict):
+                p_ordered = ((resp.get("data") or {}).get("places") or {}).get("items") or []
         except Exception:
+            p_ordered = []
+
+        if not p_ordered:
             break
         added = 0
-        p_ordered = []
-        for key, val in p_ap.items():
-            if key.startswith("ROOT_QUERY") and isinstance(val, dict):
-                for v in val.values():
-                    if isinstance(v, dict) and isinstance(v.get("businesses"), list):
-                        for ref in v["businesses"]:
-                            if isinstance(ref, dict) and "__ref" in ref:
-                                it = p_ap.get(ref["__ref"])
-                                if it:
-                                    p_ordered.append(it)
-        if not p_ordered:
-            p_ordered = [v for k, v in p_ap.items() if k.startswith("PlaceListBusinessesItem:") and isinstance(v, dict)]
         for it in p_ordered:
             pid = str(it.get("id") or "")
             if not pid or pid in seen:

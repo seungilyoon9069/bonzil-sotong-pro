@@ -146,7 +146,8 @@
 
     const headCols = dates.map(d => {
       const h = hist[d] || {};
-      return `<th><div>${esc(d.slice(5))}</div><div class="rk-rev">방${h.visitor_reviews ?? '-'} · 블${h.blog_reviews ?? '-'}</div></th>`;
+      const maxTot = Math.max(0, ...Object.values(h.ranks || {}).map(x => (x && x.total) || 0));
+      return `<th><div>${esc(d.slice(5))}</div><div class="rk-rev">방${h.visitor_reviews ?? '-'} · 블${h.blog_reviews ?? '-'}${maxTot ? ` · ~${maxTot}위` : ''}</div></th>`;
     }).join('');
 
     const bodyRows = kws.map(kw => {
