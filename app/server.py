@@ -20,7 +20,7 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import briefing, clients as client_parser, config, contract, diag, kakao, live, llm, memo, reply, scratchpad, studio, updater
+from . import briefing, clients as client_parser, config, contract, diag, kakao, live, llm, memo, rank_tracker, reply, scratchpad, studio, updater
 from .util import now
 
 PORT_DEFAULT = 3458
@@ -280,6 +280,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/diag/history":
             self._json({"ok": True, "items": diag.list_history()})
+            return
+        if path == "/api/rank/list":
+            self._json({"ok": True, "items": rank_tracker.list_tracked()})
+            return
+        if path.startswith("/api/rank/detail/"):
+            pid = path.rsplit("/", 1)[-1]
+            self._json({"ok": True, "record": rank_tracker.get_tracked(pid)})
             return
         if path == "/api/contract/state":
             self._json({"ok": True, **contract.templates_state(),
@@ -721,6 +728,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/diag/compare":
             job = diag.start_compare(body.get("before_path") or "", body.get("after_path") or "")
             self._json({"ok": True, "job": job["id"]})
+            return
+        if path == "/api/rank/check":
+            url = (body.get("place_url") or "").strip()
+            if not url:
+                self._err("네이버 플레이스 주소를 넣어 주세요.")
+                return
+            kws = body.get("keywords")
+            if isinstance(kws, str):
+                kws = [k.strip() for k in kws.replace(",", "\n").splitlines() if k.strip()]
+            job = diag.start_rank_check(url, keywords=kws)
+            self._json({"ok": True, "job": job["id"]})
+            return
+        if path == "/api/rank/delete":
+            ok = rank_tracker.delete_tracked(body.get("pid") or "")
+            self._json({"ok": ok})
             return
         if path == "/api/diag/demo":
             job = diag.start_demo()

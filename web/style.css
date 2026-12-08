@@ -1114,3 +1114,31 @@ input:not([type]):focus{border-color:#9db6e8;box-shadow:0 0 0 3px rgba(42,91,215
 .sp-badge.st{background:#dcfce7;color:#166534}
 .sp-warn{font-size:11px;color:#b45309;font-weight:600}
 
+/* ── 순위 추적 */
+.rk-table-wrap{overflow:auto;margin-top:8px}
+.rk-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.rk-table th,.rk-table td{border:1px solid var(--line);padding:7px 9px;text-align:center;white-space:nowrap}
+.rk-table th{background:#f8fafc;font-weight:700;color:#334155}
+.rk-rev{font-size:10.5px;font-weight:500;color:#64748b;margin-top:2px}
+.rk-kw{text-align:left!important;background:#fafbfd}
+.rk-kw-btn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:#1d4ed8;cursor:pointer;text-align:left}
+.rk-kw-btn:hover{text-decoration:underline}
+.rk-cell.top10{background:#fef2f2;color:#b91c1c}
+.rk-cell.top30{background:#eff6ff;color:#1d4ed8}
+.rk-cell.miss{color:#94a3b8}
+.rk-up{font-size:11px;color:#15803d;font-weight:700}
+.rk-dn{font-size:11px;color:#b91c1c;font-weight:700}
+.rk-bk{font-size:10.5px;color:#0f766e;margin-top:2px}
+.rk-top-box{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fafbfd}
+.rk-top-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.rk-top-list{display:flex;flex-direction:column;gap:5px;max-height:260px;overflow:auto}
+.rk-top-row{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;background:#fff;border:1px solid var(--line-2);font-size:12.5px}
+.rk-top-row.me{background:#eff6ff;border-color:#93c5fd}
+.rk-pos{min-width:38px;font-weight:800;color:#334155}
+.rk-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rk-meta{font-size:11.5px;color:#64748b;white-space:nowrap}
+.rk-saved-list{display:flex;flex-direction:column;gap:8px}
+.rk-saved-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.rk-saved-item.on{border-color:#2563eb;background:#f8fbff}
+.rk-saved-btns{display:flex;gap:6px}
+

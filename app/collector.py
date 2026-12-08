@@ -76,6 +76,15 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     cat = place.get("category") or "펜션"
     search_cat = "펜션" if "민박" in cat else cat
     area_kws = _area_keywords(addr_for_kw, search_cat)
+    # 업체 특징(한옥·독채·풀빌라·온수풀·애견 등) 조합 키워드도 함께 수집
+    raw_tags = " ".join(place.get("keywords") or []) + " " + (place.get("description") or "") + " " + (place.get("name") or "")
+    base_reg = area_kws[0].replace(f" {search_cat}", "").strip() if area_kws else ""
+    if base_reg:
+        for feat in ("한옥", "독채", "풀빌라", "온수풀", "스파", "자쿠지", "애견", "키즈", "감성"):
+            if feat in raw_tags:
+                fk = f"{base_reg} {feat}{search_cat}" if feat in ("한옥", "독채", "키즈", "감성") else f"{base_reg} {feat} {search_cat}"
+                if fk not in area_kws:
+                    area_kws.append(fk)
     if not keyword:
         keyword = area_kws[0] if area_kws else f"{_region_of(addr_for_kw)} {search_cat}".strip()
         if "민박" in cat:
@@ -84,7 +93,7 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
             log(f"   키워드를 넣지 않아 '{keyword}'로 검색합니다.")
     if keyword and keyword not in area_kws:
         area_kws = [keyword] + area_kws
-    area_kws = area_kws[:5]
+    area_kws = area_kws[:8]
     try:
         search = naver.search_places(keyword, place.get("x"), place.get("y"), depth=100)
     except naver.PlaceError as e:
@@ -95,7 +104,14 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     stats = naver.market_stats(items)
     log(f"   상위 {len(items)}곳 확인 · 우리 순위 {rank or '없음'} · 리뷰 중간값 {stats.get('median_reviews', 0)}건")
 
-    area_exposure = [{"keyword": keyword, "rank": rank, "total": len(items)}]
+    def _bk_rank(its):
+        b = [x for x in its if x.get("hasBooking")]
+        for idx, x in enumerate(b, 1):
+            if str(x.get("id")) == str(pid):
+                return idx
+        return None
+
+    area_exposure = [{"keyword": keyword, "rank": rank, "booking_rank": _bk_rank(items), "total": len(items)}]
     for extra_kw in area_kws:
         if extra_kw == keyword:
             continue
@@ -103,9 +119,9 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
             ex_res = naver.search_places(extra_kw, place.get("x"), place.get("y"), depth=100)
             ex_items = ex_res.get("items") or []
             ex_rank = naver.rank_of(ex_items, pid)
-            area_exposure.append({"keyword": extra_kw, "rank": ex_rank, "total": len(ex_items)})
+            area_exposure.append({"keyword": extra_kw, "rank": ex_rank, "booking_rank": _bk_rank(ex_items), "total": len(ex_items)})
         except Exception:
-            area_exposure.append({"keyword": extra_kw, "rank": None, "total": 0})
+            area_exposure.append({"keyword": extra_kw, "rank": None, "booking_rank": None, "total": 0})
     if len(area_exposure) > 1:
         summary_exp = " · ".join(
             f"{e['keyword']} {e['rank']}위" if e["rank"] else f"{e['keyword']} 밖"

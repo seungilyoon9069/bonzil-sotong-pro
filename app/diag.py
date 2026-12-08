@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, browser, collector, config, geo, promptkit, report as report_mod
+from . import ai, browser, collector, config, geo, promptkit, rank_tracker, report as report_mod
 from .util import now, parse_json_loose
 
 JOBS: dict[str, dict] = {}
@@ -299,5 +299,15 @@ def start_compare(before_path: str, after_path: str) -> dict:
         job_log(job, f"{a_raw.get('name') or b_raw.get('name')} 전·후 비교 리포트를 만듭니다.")
         meta = report_mod.generate_compare(b_raw, a_raw, config.public_settings(), log=lambda m: job_log(job, m))
         job_done(job, meta)
+    run_bg(job, work)
+    return job
+
+
+def start_rank_check(place_url: str, keywords: list[str] | None = None) -> dict:
+    job = new_job("rank")
+
+    def work():
+        rec = rank_tracker.run_check(place_url, keywords=keywords, log=lambda m: job_log(job, m))
+        job_done(job, rec)
     run_bg(job, work)
     return job

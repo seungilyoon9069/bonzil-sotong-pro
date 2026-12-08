@@ -221,10 +221,11 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
 
     area_exp = comp.get("area_exposure") or []
     if len(area_exp) > 1:
-        exp_lines = " · ".join(
-            f"{e.get('keyword')}: {e.get('rank')}위" if e.get("rank") else f"{e.get('keyword')}: 밖"
-            for e in area_exp
-        )
+        def _fmt_exp(e):
+            r_txt = f"{e.get('rank')}위" if e.get("rank") else "밖"
+            b_txt = f"(예약 {e.get('booking_rank')}위)" if e.get("booking_rank") else ""
+            return f"{e.get('keyword')}: {r_txt}{b_txt}"
+        exp_lines = " · ".join(_fmt_exp(e) for e in area_exp)
         row("주변 키워드 노출", [exp_lines, "-", "-", "-"])
 
     def val_c(c, key, suffix=""):

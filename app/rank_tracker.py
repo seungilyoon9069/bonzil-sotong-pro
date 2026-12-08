@@ -1,0 +1,185 @@
+"""네이버 플레이스 히든 키워드 · 플레이스/실시간예약 순위 추적기.
+
+애드로그처럼 플레이스 URL을 넣으면:
+1. 지역(시·도/군·구/읍면/관광지) + 업종 + 대표키워드/특징 조합으로 노출 키워드를 자동 추출하고
+2. 각 키워드별 플레이스 순위와 실시간예약(예약 가능 숙소 중) 순위, 상위 경쟁사 15곳을 조회하며
+3. 날짜별 순위·방문자 리뷰·블로그 리뷰 추이를 로컬 JSON에 누적 저장한다.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from . import collector, config, naver
+from .util import now, to_int
+
+TRACKER_DIR = config.DATA / "rank-tracker"
+
+_FEATURE_HINTS = (
+    "독채", "풀빌라", "온수풀", "스파", "자쿠지", "애견", "반려견",
+    "한옥", "바베큐", "키즈", "가족", "커플", "오션뷰", "계곡", "글램핑", "감성"
+)
+
+
+def _dir() -> Path:
+    TRACKER_DIR.mkdir(parents=True, exist_ok=True)
+    return TRACKER_DIR
+
+
+def _safe_pid(pid: str) -> str:
+    return re.sub(r"[^0-9A-Za-z_-]", "", str(pid or ""))
+
+
+def extract_keywords(place: dict) -> list[str]:
+    addr = place.get("road_address") or place.get("address") or ""
+    cat = place.get("category") or "펜션"
+    search_cat = "펜션" if "민박" in cat else cat
+    area_kws = collector._area_keywords(addr, search_cat)
+
+    # 핵심 지역명(예: 강화도, 가평 등) 추출
+    base_region = ""
+    if area_kws:
+        base_region = area_kws[0].replace(f" {search_cat}", "").strip()
+
+    kws: list[str] = []
+    name = (place.get("name") or "").strip()
+    if name:
+        kws.append(name)
+    for k in area_kws:
+        if k not in kws:
+            kws.append(k)
+
+    # 대표키워드 + 특징 조합
+    raw_tags = " ".join(place.get("keywords") or []) + " " + (place.get("description") or "")
+    if base_region:
+        for feat in _FEATURE_HINTS:
+            if feat in raw_tags:
+                cand = f"{base_region} {feat}{search_cat}" if feat in ("독채", "한옥", "키즈", "가족", "커플", "감성") else f"{base_region} {feat} {search_cat}"
+                if cand not in kws:
+                    kws.append(cand)
+        if f"{base_region} {search_cat} 추천" not in kws:
+            kws.append(f"{base_region} {search_cat} 추천")
+
+    return kws[:12]
+
+
+def _booking_rank(items: list[dict], pid: str) -> int | None:
+    bookable = [it for it in items if it.get("hasBooking")]
+    for idx, it in enumerate(bookable, 1):
+        if str(it.get("id")) == str(pid):
+            return idx
+    return None
+
+
+def _load_record(pid: str) -> dict:
+    fp = _dir() / f"{_safe_pid(pid)}.json"
+    if fp.exists():
+        try:
+            return json.loads(fp.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {"pid": str(pid), "name": "", "url": "", "category": "", "address": "",
+            "keywords": [], "dates": [], "history": {}, "latest_top": {}}
+
+
+def _save_record(rec: dict) -> None:
+    fp = _dir() / f"{_safe_pid(rec['pid'])}.json"
+    fp.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> dict:
+    resolved = naver.resolve_place(place_url)
+    pid, ptype = resolved["place_id"], resolved["business_type"]
+    log(f"플레이스 정보 확인 중 ({pid})")
+    place = naver.fetch_place_facts(pid, ptype)
+
+    rec = _load_record(pid)
+    rec["pid"] = str(pid)
+    rec["business_type"] = ptype
+    rec["name"] = place.get("name") or rec.get("name") or f"업체 {pid}"
+    rec["url"] = place.get("url") or place_url
+    rec["category"] = place.get("category") or ""
+    rec["address"] = place.get("road_address") or place.get("address") or ""
+
+    kw_list = [k.strip() for k in (keywords or []) if k and k.strip()]
+    if not kw_list:
+        kw_list = rec.get("keywords") or extract_keywords(place)
+    # 중복 제거
+    seen = set()
+    uniq_kws = []
+    for k in kw_list:
+        if k not in seen:
+            seen.add(k)
+            uniq_kws.append(k)
+    rec["keywords"] = uniq_kws[:20]
+
+    today = now().strftime("%Y-%m-%d")
+    day_ranks: dict[str, dict] = {}
+    latest_top: dict[str, list] = rec.get("latest_top") or {}
+
+    for kw in rec["keywords"]:
+        log(f"순위 조회: {kw}")
+        try:
+            res = naver.search_places(kw, place.get("x"), place.get("y"), depth=300)
+            items = res.get("items") or []
+            rk = naver.rank_of(items, pid)
+            brk = _booking_rank(items, pid)
+            top15 = []
+            for idx, it in enumerate(items[:15], 1):
+                s = naver.summarize_item(it)
+                s["rank"] = idx
+                top15.append(s)
+            latest_top[kw] = top15
+            day_ranks[kw] = {"rank": rk, "booking_rank": brk, "total": len(items)}
+        except Exception as e:
+            day_ranks[kw] = {"rank": None, "booking_rank": None, "total": 0, "error": str(e)}
+
+    rec["latest_top"] = latest_top
+    rec["history"][today] = {
+        "date": today,
+        "checked_at": now().strftime("%Y-%m-%d %H:%M"),
+        "visitor_reviews": to_int(place.get("review_visitor")),
+        "blog_reviews": to_int(place.get("review_blog_cafe")),
+        "photos": to_int(place.get("photo_total")),
+        "ranks": day_ranks,
+    }
+    rec["dates"] = sorted(rec["history"].keys(), reverse=True)[:30]
+    _save_record(rec)
+    log(f"저장 완료 · {rec['name']} · 키워드 {len(rec['keywords'])}개")
+    return rec
+
+
+def list_tracked() -> list[dict]:
+    out = []
+    for fp in sorted(_dir().glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            rec = json.loads(fp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        dates = rec.get("dates") or []
+        latest = (rec.get("history") or {}).get(dates[0], {}) if dates else {}
+        out.append({
+            "pid": rec.get("pid"),
+            "name": rec.get("name"),
+            "category": rec.get("category"),
+            "address": rec.get("address"),
+            "url": rec.get("url"),
+            "keyword_count": len(rec.get("keywords") or []),
+            "last_checked": latest.get("checked_at") or "",
+            "visitor_reviews": latest.get("visitor_reviews", 0),
+            "blog_reviews": latest.get("blog_reviews", 0),
+        })
+    return out
+
+
+def get_tracked(pid: str) -> dict:
+    return _load_record(pid)
+
+
+def delete_tracked(pid: str) -> bool:
+    fp = _dir() / f"{_safe_pid(pid)}.json"
+    if fp.exists():
+        fp.unlink()
+        return True
+    return False

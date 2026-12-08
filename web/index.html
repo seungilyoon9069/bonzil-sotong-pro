@@ -25,6 +25,7 @@
       <button type="button" data-tab="secretary" data-sub="reply">짱구비서</button>
       <button type="button" data-tab="secretary" data-sub="live">영업 브리핑</button>
       <button type="button" data-tab="diagnosis">진단 리포트</button>
+      <button type="button" data-tab="rank">순위 추적</button>
       <button type="button" data-tab="send">발송 센터</button>
       <button type="button" data-tab="fee">수수료 리포트</button>
       <button type="button" data-tab="contract">계약서</button>
@@ -551,6 +552,36 @@
       </section>
     </section>
 
+    <!-- ═══════════════════════════════ 순위 추적 -->
+    <section class="page hidden" id="page-rank">
+      <section class="card">
+        <div class="card-head"><h3>📈 네이버 플레이스 · 실시간예약 순위 추적</h3><span class="muted">키워드 자동 추출 · 일자별 순위 · 상위 15곳</span></div>
+        <div class="form-grid" style="padding-top:6px">
+          <label>메모 업체 선택<select id="rkClientPick"></select></label>
+          <label class="span2">네이버 플레이스 주소<input id="rkUrl" placeholder="https://m.place.naver.com/accommodation/..." autocomplete="off"></label>
+          <label class="span2">추적할 키워드 (비워 두면 지역·특징 조합 자동 추출, 쉼표 구분)<input id="rkKeywords" placeholder="예: 강화도 한옥펜션, 강화도 독채펜션, 강화도 펜션" autocomplete="off"></label>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button type="button" class="primary" id="rkRun">🔍 키워드 추출 · 순위 조회</button>
+          <span class="muted" id="rkMsg"></span>
+        </div>
+      </section>
+
+      <section class="card hidden" id="rkResultCard">
+        <div class="card-head">
+          <div><h3 id="rkTitle">순위 추적</h3><span class="muted" id="rkSub"></span></div>
+          <button type="button" class="ghost small" id="rkRefresh">🔄 오늘 순위 다시 조회</button>
+        </div>
+        <div id="rkTableWrap" class="rk-table-wrap"></div>
+        <div id="rkTopBox" class="rk-top-box"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3>저장된 추적 업체</h3><span class="muted">클릭하면 날짜별 순위 추이를 봅니다</span></div>
+        <div id="rkSavedList" class="rk-saved-list"></div>
+      </section>
+    </section>
+
     <!-- ═══════════════════════════════ 발송 센터 -->
     <section class="page hidden" id="page-send">
       <div class="studio-row" id="studioRow"></div>
@@ -1013,6 +1044,7 @@
 <script src="secretary.js"></script>
 <script src="contract.js"></script>
 <script src="diagnosis.js"></script>
+<script src="rank.js"></script>
 <script src="send.js"></script>
 <script src="fee.js"></script>
 <script src="scratchpad.js"></script>
