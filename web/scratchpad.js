@@ -168,6 +168,27 @@
     const modal = $('#scratchpadModal');
     if (modal) {
       modal.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', close));
+      const box = modal.querySelector('.sp-box');
+      const head = modal.querySelector('.sp-drag');
+      if (box && head) {
+        let sx = 0, sy = 0, bx = 0, by = 0, dragging = false;
+        head.addEventListener('mousedown', e => {
+          if (e.target.closest('button')) return;
+          const r = box.getBoundingClientRect();
+          sx = e.clientX; sy = e.clientY; bx = r.left; by = r.top;
+          box.style.left = bx + 'px'; box.style.top = by + 'px';
+          box.style.right = 'auto'; box.style.bottom = 'auto';
+          dragging = true;
+          e.preventDefault();
+        });
+        window.addEventListener('mousemove', e => {
+          if (!dragging) return;
+          const x = Math.max(8, Math.min(window.innerWidth - 120, bx + e.clientX - sx));
+          const y = Math.max(8, Math.min(window.innerHeight - 60, by + e.clientY - sy));
+          box.style.left = x + 'px'; box.style.top = y + 'px';
+        });
+        window.addEventListener('mouseup', () => { dragging = false; });
+      }
     }
     const ta = $('#spText');
     if (ta) {

@@ -1094,7 +1094,10 @@ input:not([type]):focus{border-color:#9db6e8;box-shadow:0 0 0 3px rgba(42,91,215
 .ph-thumbs .noph{color:#475569;background:#eef2f7;border-color:#c3ceda}
 .slot .drop-hint{color:#64748b}
 
-/* ── 낙서장 */
+/* ── 낙서장 (떠있는 비차단 메모창) */
+.sp-float{position:fixed;inset:0;z-index:950;pointer-events:none}
+.sp-box{position:fixed;right:24px;bottom:24px;width:min(460px,calc(100vw - 32px));max-height:78vh;pointer-events:auto;border:1px solid var(--line);box-shadow:0 18px 48px rgba(9,20,38,.24)}
+.sp-drag{cursor:move;user-select:none}
 .sp-textarea{width:100%;min-height:132px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px;line-height:1.55;resize:vertical;background:#fff}
 .sp-bar{display:flex;align-items:center;gap:8px;margin:10px 0}
 .sp-list{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto}
