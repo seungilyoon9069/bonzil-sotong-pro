@@ -72,15 +72,19 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     log(f"   {place.get('name')} · 사진 {place.get('photo_total')}장 · 방문자 리뷰 {place.get('review_visitor')}건")
 
     log("3/7 · 같은 키워드 경쟁사와 시장 통계")
+    addr_for_kw = place.get("road_address") or place.get("address") or ""
+    cat = place.get("category") or "펜션"
+    search_cat = "펜션" if "민박" in cat else cat
+    area_kws = _area_keywords(addr_for_kw, search_cat)
     if not keyword:
-        region = _region_of(place.get("road_address") or place.get("address") or "")
-        cat = place.get("category") or "펜션"
-        search_cat = "펜션" if "민박" in cat else cat
-        keyword = f"{region} {search_cat}".strip()
+        keyword = area_kws[0] if area_kws else f"{_region_of(addr_for_kw)} {search_cat}".strip()
         if "민박" in cat:
             log(f"   현재 업종이 '{cat}'이라 실제 손님 검색 기준인 '{keyword}'로 비교 검색합니다.")
         else:
             log(f"   키워드를 넣지 않아 '{keyword}'로 검색합니다.")
+    if keyword and keyword not in area_kws:
+        area_kws = [keyword] + area_kws
+    area_kws = area_kws[:5]
     try:
         search = naver.search_places(keyword, place.get("x"), place.get("y"), depth=100)
     except naver.PlaceError as e:
@@ -90,6 +94,24 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     rank = naver.rank_of(items, pid)
     stats = naver.market_stats(items)
     log(f"   상위 {len(items)}곳 확인 · 우리 순위 {rank or '없음'} · 리뷰 중간값 {stats.get('median_reviews', 0)}건")
+
+    area_exposure = [{"keyword": keyword, "rank": rank, "total": len(items)}]
+    for extra_kw in area_kws:
+        if extra_kw == keyword:
+            continue
+        try:
+            ex_res = naver.search_places(extra_kw, place.get("x"), place.get("y"), depth=100)
+            ex_items = ex_res.get("items") or []
+            ex_rank = naver.rank_of(ex_items, pid)
+            area_exposure.append({"keyword": extra_kw, "rank": ex_rank, "total": len(ex_items)})
+        except Exception:
+            area_exposure.append({"keyword": extra_kw, "rank": None, "total": 0})
+    if len(area_exposure) > 1:
+        summary_exp = " · ".join(
+            f"{e['keyword']} {e['rank']}위" if e["rank"] else f"{e['keyword']} 밖"
+            for e in area_exposure
+        )
+        log(f"   주변 지역 키워드 노출: {summary_exp}")
 
     comps = []
     for it in _pick_competitors(items, pid, config.as_int("COMPETITOR_COUNT", 3)):
@@ -190,7 +212,7 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
             "elapsed_sec": 0,
         },
         "place": place,
-        "competitors": {"keyword": keyword, "rank_of_target": rank, "top": comps},
+        "competitors": {"keyword": keyword, "rank_of_target": rank, "top": comps, "area_exposure": area_exposure},
         "market": stats,
         "kakao": kakao,
         "google": google,
@@ -211,6 +233,71 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     facts["input"]["elapsed_sec"] = round(time.time() - t0, 1)
     log(f"7/7 · 수집 완료 ({facts['input']['elapsed_sec']}초) · 저장 {work_dir}")
     return facts
+
+
+_AREA_ALIASES = {
+    "강화": ["강화도", "강화"],
+    "거제": ["거제도", "거제"],
+    "울릉": ["울릉도", "울릉"],
+    "제주": ["제주도", "제주"],
+    "태안": ["태안", "안면도"],
+    "부안": ["부안", "변산반도"],
+    "옹진": ["옹진", "영흥도", "선재도"],
+    "남해": ["남해"],
+    "여수": ["여수"],
+    "가평": ["가평", "청평"],
+    "양평": ["양평"],
+    "포천": ["포천"],
+    "홍천": ["홍천"],
+    "춘천": ["춘천"],
+    "강릉": ["강릉", "경포대"],
+    "속초": ["속초"],
+    "양양": ["양양"],
+    "평창": ["평창"],
+    "경주": ["경주"],
+}
+
+_SIDO_SHORT = {
+    "서울특별시": "서울", "부산광역시": "부산", "대구광역시": "대구", "인천광역시": "인천",
+    "광주광역시": "광주", "대전광역시": "대전", "울산광역시": "울산", "세종특별자치시": "세종",
+    "경기도": "경기", "강원도": "강원", "강원특별자치도": "강원", "충청북도": "충북",
+    "충청남도": "충남", "전라북도": "전북", "전북특별자치도": "전북", "전라남도": "전남",
+    "경상북도": "경북", "경상남도": "경남", "제주특별자치도": "제주", "제주도": "제주",
+}
+
+
+def _short_admin(tok: str) -> str:
+    return re.sub(r"(특별자치시|특별자치도|광역시|특별시|시|군|구|도)$", "", tok) or tok
+
+
+def _area_keywords(addr: str, cat: str) -> list[str]:
+    toks = [t for t in re.split(r"\s+", addr or "") if t]
+    if not toks:
+        return []
+    sido = _SIDO_SHORT.get(toks[0], _short_admin(toks[0]))
+    sigungu = toks[1] if len(toks) >= 2 else ""
+    sigungu_short = _short_admin(sigungu) if sigungu else ""
+    eupmyeon = toks[2] if len(toks) >= 3 and toks[2].endswith(("읍", "면", "동")) else ""
+    eupmyeon_short = re.sub(r"(읍|면|동)$", "", eupmyeon) if eupmyeon else ""
+
+    regions: list[str] = []
+    if sigungu_short in _AREA_ALIASES:
+        regions.extend(_AREA_ALIASES[sigungu_short])
+    if sigungu_short and sigungu_short not in regions:
+        regions.append(sigungu_short)
+    if eupmyeon and eupmyeon not in regions:
+        regions.append(eupmyeon)
+    if eupmyeon_short and len(eupmyeon_short) >= 2 and eupmyeon_short not in regions:
+        regions.append(eupmyeon_short)
+    if sido and sido not in regions:
+        regions.append(sido)
+
+    out: list[str] = []
+    for r in regions:
+        kw = f"{r} {cat}".strip()
+        if kw and kw not in out:
+            out.append(kw)
+    return out[:5]
 
 
 def _region_of(addr: str) -> str:

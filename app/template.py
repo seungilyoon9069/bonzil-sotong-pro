@@ -219,6 +219,14 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
         rank_c.append(f"{rk}위" if rk else f"<span class=\"muted\">상위 {depth}곳 밖</span>")
     row("검색 순위", [rank_t] + rank_c)
 
+    area_exp = comp.get("area_exposure") or []
+    if len(area_exp) > 1:
+        exp_lines = " · ".join(
+            f"{e.get('keyword')}: {e.get('rank')}위" if e.get("rank") else f"{e.get('keyword')}: 밖"
+            for e in area_exp
+        )
+        row("주변 키워드 노출", [exp_lines, "-", "-", "-"])
+
     def val_c(c, key, suffix=""):
         v = c.get(key)
         if v in (None, "", 0):
