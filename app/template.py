@@ -388,15 +388,20 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
     verdict = gsrc.get("verdict") or geo.default_verdict(facts)
     if not gsrc.get("verdict") and all(r["local"] == "미측정" and r["brand"] == "미측정" for r in engine_rows):
         verdict += " 챗GPT·제미나이·퍼플렉시티에 위 두 질문을 그대로 넣어 보시면 5분 안에 확인할 수 있습니다."
+    site_url = (facts.get("homepage_audit") or {}).get("final_url", "")
+    is_sns = geo.is_sns_url(site_url)
+    has_measured = any(e["local"] != "미측정" or e["brand"] != "미측정" for e in engine_rows)
     geo_block = {
-        "exists_homepage": bool((facts.get("homepage_audit") or {}).get("ok")),
-        "homepage_url": (facts.get("homepage_audit") or {}).get("final_url", ""),
-        "home_title": "홈페이지 SEO · AI 검색 · 전환율 진단" if home_rows else "AI 검색(GEO) 관점 진단",
+        "exists_homepage": bool((facts.get("homepage_audit") or {}).get("ok")) and not is_sns,
+        "is_sns_only": is_sns,
+        "homepage_url": site_url,
+        "home_title": "홈페이지 SEO · AI 검색 · 전환율 진단" if home_rows else "AI 검색 · 지도 노출 진단",
         "home_rows": home_rows or place_rows,
         "home_verdict": r.get("homepage_verdict") or (geo.default_verdict(facts) if not home_rows else
-            "홈페이지에서 확인한 값입니다. 색인·AI 검색봇·구조화 데이터·전환 버튼을 같은 기준으로 봤습니다."),
+            "홈페이지에서 확인한 값입니다. 검색 노출·AI 검색 허용·예약 버튼을 같은 기준으로 봤습니다."),
         "queries": geo.queries_for(facts),
         "engine_rows": engine_rows,
+        "has_measured": has_measured,
         "verdict": verdict,
         "lead": gsrc.get("lead") or "챗GPT·제미나이·퍼플렉시티에 같은 질문을 넣었을 때 이 업체가 나오는지 확인한 표입니다. 직접 확인한 값은 그대로 반영됩니다.",
         "drop": drop,
@@ -789,12 +794,25 @@ def page_geo(d):
         cols += (f'<div class="dropcol"><h4>{esc(x["title"])}</h4>'
                  f'<div class="sub">{rich(x["desc"])}</div>{items}</div>')
     order = "".join(f"<li>{rich(x)}</li>" for x in g["order"])
-    home_note = (f'<div class="where" style="margin-top:1.4mm;">홈페이지 — {esc(g["homepage_url"])}</div>'
-                 if g["exists_homepage"] else '<div class="where" style="margin-top:1.4mm;">홈페이지가 없어 플레이스·지도 정보만으로 판정했습니다.</div>')
+    if g.get("is_sns_only"):
+        home_note = f'<div class="where" style="margin-top:1.4mm;">연결된 주소({esc(g["homepage_url"])})는 자사 홈페이지가 아닌 SNS·블로그이므로, 플레이스·지도 노출 기준으로 진단했습니다.</div>'
+    elif g["exists_homepage"]:
+        home_note = f'<div class="where" style="margin-top:1.4mm;">홈페이지 — {esc(g["homepage_url"])}</div>'
+    else:
+        home_note = '<div class="where" style="margin-top:1.4mm;">홈페이지가 없어 플레이스·지도 정보만으로 판정했습니다.</div>'
+    engine_block = ""
+    if g.get("has_measured"):
+        engine_block = f"""
+  <div style="font-size:10.4pt;font-weight:700;margin:3.6mm 0 1.8mm;">AI 검색 실측 — 챗GPT · 제미나이 · 퍼플렉시티</div>
+  <table class="grid geo">
+    <tr><th style="width:22mm;">엔진</th><th class="c" style="width:26mm;">지역+업종<br><span style="font-weight:400;font-size:6.8pt;">{esc(g["queries"]["local"])}</span></th>
+      <th class="c" style="width:26mm;">업체명<br><span style="font-weight:400;font-size:6.8pt;">{esc(g["queries"]["brand"])}</span></th><th>비고</th></tr>
+    {engines}
+  </table>"""
     return f"""
 <div class="page">
   {_runhead(d, 5)}
-  <div class="sechead"><span class="secnum">4</span><h2>{esc(g["home_title"])}</h2></div>
+  <div class="sechead"><span class="secnum">5</span><h2>{esc(g["home_title"])}</h2></div>
   <p class="lead" style="margin-bottom:2.6mm;">{rich(g["lead"])}</p>
   <table class="grid geo">
     <tr><th style="width:30mm;">항목</th><th>확인한 값</th><th style="width:16mm;" class="c">판정</th></tr>
@@ -802,13 +820,7 @@ def page_geo(d):
   </table>
   {home_note}
   <p style="margin-top:2.2mm;font-size:8.8pt;color:#3D4756;">{rich(g["home_verdict"])}</p>
-
-  <div style="font-size:10.4pt;font-weight:700;margin:3.6mm 0 1.8mm;">AI 검색 실측 — 챗GPT · 제미나이 · 퍼플렉시티</div>
-  <table class="grid geo">
-    <tr><th style="width:22mm;">엔진</th><th class="c" style="width:26mm;">지역+업종<br><span style="font-weight:400;font-size:6.8pt;">{esc(g["queries"]["local"])}</span></th>
-      <th class="c" style="width:26mm;">업체명<br><span style="font-weight:400;font-size:6.8pt;">{esc(g["queries"]["brand"])}</span></th><th>비고</th></tr>
-    {engines}
-  </table>
+  {engine_block}
   <p style="margin-top:2.2mm;font-size:8.8pt;color:#3D4756;">{rich(g["verdict"])}</p>
 
   <div class="dropgrid">{cols}</div>

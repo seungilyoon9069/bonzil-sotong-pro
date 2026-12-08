@@ -54,9 +54,23 @@ def engine_rows(facts: dict) -> list[dict]:
     return rows
 
 
+_SNS_DOMAINS = (
+    "instagram.com", "blog.naver.com", "m.blog.naver.com",
+    "pf.kakao.com", "youtube.com", "youtu.be", "tiktok.com",
+    "modoo.at", "linktr.ee", "litt.ly", "facebook.com",
+)
+
+
+def is_sns_url(url: str) -> bool:
+    u = (url or "").lower()
+    return any(d in u for d in _SNS_DOMAINS)
+
+
 def homepage_rows(facts: dict) -> list[dict]:
     site = facts.get("homepage_audit") or {}
     if not site:
+        return []
+    if is_sns_url(site.get("final_url") or site.get("url") or ""):
         return []
     if not site.get("ok"):
         return [{"label": "홈페이지 접속", "value": site.get("error") or "접속 실패", "judge": "미흡"}]
@@ -73,19 +87,18 @@ def homepage_rows(facts: dict) -> list[dict]:
     imgs = to_int(site.get("images"))
     noalt = to_int(site.get("images_no_alt"))
     out = [
-        {"label": "title", "value": f"{clamp(title, 34)} ({len(title)}자)", "judge": j(20 <= len(title) <= 45, bool(title))},
-        {"label": "H1", "value": (clamp(h1, 30) if h1 else "없음") + f" · {site.get('h2_count', 0)}개 소제목", "judge": j(bool(h1) and site.get("h1_count") == 1)},
-        {"label": "meta description", "value": (clamp(desc, 32) if desc else "없음") + f" ({len(desc)}자)", "judge": j(60 <= len(desc) <= 120, bool(desc))},
-        {"label": "canonical · OG", "value": ("canonical 있음" if site.get("canonical") else "canonical 없음")
-         + " · " + ("OG 있음" if site.get("og_title") else "OG 없음"), "judge": j(bool(site.get("canonical")) and bool(site.get("og_title")), bool(site.get("canonical")))},
-        {"label": "AI 검색봇", "value": ("차단 " + ", ".join(blocked)) if blocked else "검색봇 허용", "judge": j(not blocked, not blocked)},
-        {"label": "sitemap · robots", "value": (f"sitemap {site.get('sitemap_urls', 0)}개 URL" if site.get("sitemap") else "sitemap 없음")
-         + (" · robots 있음" if site.get("robots_txt") else " · robots 없음"), "judge": j(bool(site.get("sitemap")))},
-        {"label": "구조화 데이터", "value": (", ".join(schemas[:4]) if schemas else "없음"), "judge": j(bool(schemas))},
-        {"label": "이미지 alt", "value": f"{imgs}장 중 {noalt}장 비어 있음", "judge": j(imgs > 0 and noalt == 0, imgs > 0 and noalt / max(imgs, 1) < 0.3)},
-        {"label": "전환 버튼", "value": f"CTA {site.get('cta_count', 0)}개 · 전화 {site.get('tel_links', 0)} · 예약 {site.get('booking_links', 0)}", "judge": j(site.get("cta_count", 0) > 0 and site.get("tel_links", 0) > 0, site.get("cta_count", 0) > 0)},
-        {"label": "측정 도구", "value": ("GA4 있음" if site.get("has_ga4") else "GA4 없음")
-         + (" · GTM 있음" if site.get("has_gtm") else " · GTM 없음")
+        {"label": "검색 제목", "value": f"{clamp(title, 34)} ({len(title)}자)", "judge": j(20 <= len(title) <= 45, bool(title))},
+        {"label": "본문 큰 제목", "value": (clamp(h1, 30) if h1 else "없음") + f" · 소제목 {site.get('h2_count', 0)}개", "judge": j(bool(h1) and site.get("h1_count") == 1)},
+        {"label": "검색 요약 설명", "value": (clamp(desc, 32) if desc else "없음") + f" ({len(desc)}자)", "judge": j(60 <= len(desc) <= 120, bool(desc))},
+        {"label": "공유 미리보기", "value": ("대표 주소 지정됨" if site.get("canonical") else "대표 주소 미지정")
+         + " · " + ("카톡·SNS 미리보기 있음" if site.get("og_title") else "미리보기 없음"), "judge": j(bool(site.get("canonical")) and bool(site.get("og_title")), bool(site.get("canonical")))},
+        {"label": "AI 검색 허용", "value": ("차단됨 (" + ", ".join(blocked) + ")") if blocked else "AI 검색봇 허용", "judge": j(not blocked, not blocked)},
+        {"label": "검색 수집 파일", "value": (f"페이지 지도 {site.get('sitemap_urls', 0)}개" if site.get("sitemap") else "페이지 지도 없음")
+         + (" · 안내 파일 있음" if site.get("robots_txt") else " · 안내 파일 없음"), "judge": j(bool(site.get("sitemap")))},
+        {"label": "업체 정보 코드", "value": ("적용됨 (" + ", ".join(schemas[:3]) + ")" if schemas else "없음"), "judge": j(bool(schemas))},
+        {"label": "사진 설명 글", "value": f"{imgs}장 중 {noalt}장 비어 있음", "judge": j(imgs > 0 and noalt == 0, imgs > 0 and noalt / max(imgs, 1) < 0.3)},
+        {"label": "예약·전화 버튼", "value": f"행동 유도 버튼 {site.get('cta_count', 0)}개 · 전화 {site.get('tel_links', 0)} · 예약 {site.get('booking_links', 0)}", "judge": j(site.get("cta_count", 0) > 0 and site.get("tel_links", 0) > 0, site.get("cta_count", 0) > 0)},
+        {"label": "방문자 통계", "value": ("구글 통계(GA4) 있음" if site.get("has_ga4") else "방문자 통계 없음")
          + (" · 네이버 분석 있음" if site.get("has_naver_analytics") else ""), "judge": j(site.get("has_ga4") or site.get("has_gtm"))},
     ]
     return out
@@ -97,6 +110,9 @@ def place_geo_rows(facts: dict) -> list[dict]:
     k = facts.get("kakao") or {}
     g = facts.get("google") or {}
     a = facts.get("homepage_audit") or {}
+    sns_only = is_sns_url(a.get("final_url") or a.get("url") or "")
+    asset_val = "자사 홈페이지 없음 (SNS·블로그만 연결)" if sns_only else ("홈페이지 없음" if not a else "홈페이지 있음")
+    asset_judge = "미흡" if (sns_only or not a) else "통과"
     rows = [
         {"label": "네이버 AI 브리핑", "value": "노출 대상" if p.get("has_ai_briefing") else "없음",
          "judge": "통과" if p.get("has_ai_briefing") else "미흡"},
@@ -106,12 +122,12 @@ def place_geo_rows(facts: dict) -> list[dict]:
          "judge": "통과" if k.get("found") and k.get("phone") else ("부분" if k.get("found") else "미흡")},
         {"label": "구글 지도", "value": (f"{g.get('name')} / {g.get('category') or '분류 없음'}") if g.get("found") else "확인하지 못함",
          "judge": "통과" if g.get("found") and g.get("phone") else ("부분" if g.get("found") else "확인 필요")},
-        {"label": "업체가 쓴 설명", "value": f"상세설명 {fmt_int(p.get('description_chars'))}자 · FAQ "
+        {"label": "업체가 쓴 설명", "value": f"상세설명 {fmt_int(p.get('description_chars'))}자 · 자주 묻는 질문 "
          + ("있음" if "Q." in (p.get("description") or "") else "없음"),
          "judge": "통과" if to_int(p.get("description_chars")) >= 600 else "부분"},
         {"label": "AI가 인용할 숫자", "value": (f"1박 {p.get('booking', {}).get('room', {}).get('min_price') or '—'}원 · 기준 "
          f"{p.get('booking', {}).get('room', {}).get('base_guests') or '—'}인"), "judge": "부분"},
-        {"label": "플레이스 밖 자산", "value": ("홈페이지 없음" if not a else "홈페이지 있음"), "judge": "미흡" if not a else "통과"},
+        {"label": "자사 홈페이지", "value": asset_val, "judge": asset_judge},
     ]
     return rows
 
@@ -124,16 +140,18 @@ def dropout(facts: dict) -> dict:
     bots = site.get("robots_bots") or {}
     blocked = [b for b in ("OAI-SearchBot", "Claude-SearchBot", "PerplexityBot") if bots.get(b) == "blocked"]
     desc = p.get("description") or ""
+    sns_only = is_sns_url(site.get("final_url") or site.get("url") or "")
+    has_real_site = bool(site.get("ok")) and not sns_only
     citation_items = [
-        {"label": "색인", "state": ("막힘" if blocked or site.get("noindex") else "통과" if site.get("ok") else "확인 필요"),
-         "desc": ("AI 검색봇이 robots.txt에서 막혀 있습니다." if blocked else
-                  "noindex가 걸려 있습니다." if site.get("noindex") else
-                  "홈페이지가 없어 색인할 본문이 없습니다." if not site.get("ok") else
-                  "robots·sitemap에서 막힌 곳이 없습니다.")},
+        {"label": "검색 수집", "state": ("막힘" if blocked or site.get("noindex") else "통과" if has_real_site else "확인 필요"),
+         "desc": ("AI 검색봇이 차단되어 있습니다." if blocked else
+                  "검색 제외 설정이 걸려 있습니다." if site.get("noindex") else
+                  "자사 홈페이지가 없어 플레이스·지도 정보만 수집됩니다." if not has_real_site else
+                  "검색 수집에 막힌 곳이 없습니다.")},
         {"label": "인용 문장", "state": ("통과" if len(desc) >= 600 and "Q." in desc else "부분" if desc else "미흡"),
          "desc": (f"상세설명 {fmt_int(p.get('description_chars'))}자, FAQ " + ("있음" if "Q." in desc else "없음") + ".") if desc else "AI가 그대로 인용할 문장이 없습니다."},
-        {"label": "구조화 데이터", "state": ("통과" if site.get("schema_types") else "미흡" if site.get("ok") else "확인 필요"),
-         "desc": (", ".join(site.get("schema_types") or []) or "JSON-LD가 없습니다.") if site.get("ok") else "홈페이지가 없어 확인할 수 없습니다."},
+        {"label": "업체 정보 코드", "state": ("통과" if (has_real_site and site.get("schema_types")) else "미흡" if has_real_site else "확인 필요"),
+         "desc": (", ".join(site.get("schema_types") or []) or "AI가 바로 읽는 업체 정보 코드가 없습니다.") if has_real_site else "자사 홈페이지가 없어 확인할 수 없습니다."},
         {"label": "최신성", "state": ("통과" if p.get("news") and (p["news"][0].get("date") or "") >= "20260101" else "부분"),
          "desc": (f"최근 소식 {p['news'][0].get('date', '')}." if p.get("news") else "최근 소식이 없습니다.")},
     ]
