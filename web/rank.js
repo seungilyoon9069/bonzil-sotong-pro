@@ -9,6 +9,8 @@
 
   let currentRec = null;
   let timer = null;
+  let viewMode = 'both'; // both | place | booking
+  let captureMode = false;
 
   async function api(path, opts) { return App.api(path, opts); }
 
@@ -69,20 +71,50 @@
   }
 
   function rankCell(entry, prevEntry) {
-    if (!entry || !entry.rank) {
-      return '<td class="rk-cell miss">-</td>';
-    }
+    if (!entry) return '<td class="rk-cell miss">-</td>';
     const r = entry.rank;
     const br = entry.booking_rank;
-    let delta = '';
-    if (prevEntry && prevEntry.rank) {
-      const diff = prevEntry.rank - r;
-      if (diff > 0) delta = ` <span class="rk-up">▲${diff}</span>`;
-      else if (diff < 0) delta = ` <span class="rk-dn">▼${Math.abs(diff)}</span>`;
+    const pr = prevEntry ? prevEntry.rank : null;
+    const pbr = prevEntry ? prevEntry.booking_rank : null;
+
+    const fmtDelta = (cur, prev) => {
+      if (!cur || !prev) return '';
+      const d = prev - cur;
+      if (d > 0) return ` <span class="rk-up">▲${d}</span>`;
+      if (d < 0) return ` <span class="rk-dn">▼${Math.abs(d)}</span>`;
+      return '';
+    };
+
+    if (viewMode === 'place') {
+      if (!r) return '<td class="rk-cell miss">-</td>';
+      const cls = r <= 10 ? ' top10' : r <= 30 ? ' top30' : '';
+      return `<td class="rk-cell${cls}"><b>${r}위</b>${fmtDelta(r, pr)}</td>`;
     }
-    const bk = br ? `<div class="rk-bk">예약 ${br}위</div>` : '';
-    const cls = r <= 10 ? ' top10' : r <= 30 ? ' top30' : '';
-    return `<td class="rk-cell${cls}"><b>${r}위</b>${delta}${bk}</td>`;
+    if (viewMode === 'booking') {
+      if (!br) return '<td class="rk-cell miss">-</td>';
+      const cls = br <= 10 ? ' top10' : br <= 30 ? ' top30' : '';
+      return `<td class="rk-cell${cls}"><b>예약 ${br}위</b>${fmtDelta(br, pbr)}</td>`;
+    }
+    if (!r && !br) return '<td class="rk-cell miss">-</td>';
+    const best = Math.min(r || 9999, br || 9999);
+    const cls = best <= 10 ? ' top10' : best <= 30 ? ' top30' : '';
+    const pLine = r ? `<div class="rk-pl">플 <b>${r}위</b>${fmtDelta(r, pr)}</div>` : '<div class="rk-pl miss">플 -</div>';
+    const bLine = br ? `<div class="rk-bk">예 <b>${br}위</b>${fmtDelta(br, pbr)}</div>` : '';
+    return `<td class="rk-cell${cls}">${pLine}${bLine}</td>`;
+  }
+
+  function sortedKeywords(kws, latestHist) {
+    const ranks = (latestHist && latestHist.ranks) || {};
+    return [...kws].sort((a, b) => {
+      const ea = ranks[a] || {}, eb = ranks[b] || {};
+      const va = viewMode === 'booking' ? (ea.booking_rank || 9999)
+        : viewMode === 'place' ? (ea.rank || 9999)
+        : Math.min(ea.rank || 9999, ea.booking_rank || 9999);
+      const vb = viewMode === 'booking' ? (eb.booking_rank || 9999)
+        : viewMode === 'place' ? (eb.rank || 9999)
+        : Math.min(eb.rank || 9999, eb.booking_rank || 9999);
+      return va - vb;
+    });
   }
 
   function renderRecord() {
@@ -96,7 +128,21 @@
 
     const dates = (currentRec.dates || []).slice(0, 14);
     const hist = currentRec.history || {};
-    const kws = currentRec.keywords || [];
+    const latestHist = dates.length ? (hist[dates[0]] || {}) : {};
+    const kws = sortedKeywords(currentRec.keywords || [], latestHist);
+
+    const capArea = $('#rkCaptureArea');
+    const repHead = $('#rkReportHead');
+    if (capArea) capArea.classList.toggle('cap-on', captureMode);
+    if (repHead) {
+      repHead.classList.toggle('hidden', !captureMode);
+      if (captureMode) {
+        const modeLabel = viewMode === 'booking' ? '실시간예약 순위' : viewMode === 'place' ? '플레이스 순위' : '플레이스 · 실시간예약 순위';
+        repHead.innerHTML = `<div><b>${esc(currentRec.name)}</b> · 네이버 ${esc(modeLabel)} 리포트</div><span>기준일 ${esc(dates[0] || '')} · (주)본질을 더하다</span>`;
+      }
+    }
+    const topBox = $('#rkTopBox');
+    if (topBox) topBox.classList.toggle('hidden', captureMode);
 
     const headCols = dates.map(d => {
       const h = hist[d] || {};
@@ -114,11 +160,11 @@
     }).join('');
 
     $('#rkTableWrap').innerHTML = dates.length
-      ? `<table class="rk-table"><thead><tr><th>키워드 (누르면 상위 15곳)</th>${headCols}</tr></thead><tbody>${bodyRows}</tbody></table>`
+      ? `<table class="rk-table"><thead><tr><th>키워드 (상위 순위순)</th>${headCols}</tr></thead><tbody>${bodyRows}</tbody></table>`
       : '<div class="empty small">조회 기록이 없습니다.</div>';
 
     $$('.rk-kw-btn', $('#rkTableWrap')).forEach(b => b.onclick = () => showTop(b.dataset.kw));
-    if (kws.length) showTop(kws[0]);
+    if (kws.length && !captureMode) showTop(kws[0]);
   }
 
   function showTop(kw) {
@@ -189,6 +235,18 @@
     if (reBtn) reBtn.addEventListener('click', () => {
       if (!currentRec) return;
       runCheck(currentRec.url || $('#rkUrl').value, $('#rkKeywords').value);
+    });
+    $$('#rkModes [data-mode]').forEach(b => b.addEventListener('click', () => {
+      viewMode = b.dataset.mode;
+      $$('#rkModes [data-mode]').forEach(x => x.classList.toggle('on', x === b));
+      renderRecord();
+    }));
+    const capBtn = $('#rkCapToggle');
+    if (capBtn) capBtn.addEventListener('click', () => {
+      captureMode = !captureMode;
+      capBtn.classList.toggle('on', captureMode);
+      capBtn.textContent = captureMode ? '✕ 일반 화면으로' : '📸 대표 보고용 화면';
+      renderRecord();
     });
   });
 

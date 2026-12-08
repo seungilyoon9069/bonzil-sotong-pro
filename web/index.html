@@ -570,9 +570,20 @@
       <section class="card hidden" id="rkResultCard">
         <div class="card-head">
           <div><h3 id="rkTitle">순위 추적</h3><span class="muted" id="rkSub"></span></div>
-          <button type="button" class="ghost small" id="rkRefresh">🔄 오늘 순위 다시 조회</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <div class="rk-modes" id="rkModes">
+              <button type="button" class="ghost small on" data-mode="both">전체 (플레이스+예약)</button>
+              <button type="button" class="ghost small" data-mode="place">플레이스</button>
+              <button type="button" class="ghost small" data-mode="booking">실시간예약</button>
+            </div>
+            <button type="button" class="ghost small" id="rkCapToggle">📸 대표 보고용 화면</button>
+            <button type="button" class="ghost small" id="rkRefresh">🔄 오늘 순위 다시 조회</button>
+          </div>
         </div>
-        <div id="rkTableWrap" class="rk-table-wrap"></div>
+        <div id="rkCaptureArea" class="rk-capture-area">
+          <div id="rkReportHead" class="rk-report-head hidden"></div>
+          <div id="rkTableWrap" class="rk-table-wrap"></div>
+        </div>
         <div id="rkTopBox" class="rk-top-box"></div>
       </section>
 
