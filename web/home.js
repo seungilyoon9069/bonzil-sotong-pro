@@ -63,8 +63,9 @@
     }
     if (filter === 'decision') {
       const seen = new Set();
+      const contracted = c => !!(App.zz && App.zz.ledger && App.zz.ledger.month().some(e => e.key === MC.clientKey(c)));
       return Object.values(state.clients || {}).filter(c => {
-        if (c.decision !== true) return false;
+        if (c.decision !== true || contracted(c)) return false;
         const nm = String(c.name || '').replace(/\s+/g, '').toLowerCase() || MC.clientKey(c);
         if (seen.has(nm)) return false;
         seen.add(nm);
@@ -146,8 +147,9 @@
     const week7 = itemsFor('late', 'week7').length;
     const over7 = itemsFor('late', 'over7').length;
     const decSeen = new Set();
+    const contracted = c => !!(App.zz && App.zz.ledger && App.zz.ledger.month().some(e => e.key === MC.clientKey(c)));
     const decision = Object.values(state.clients || {}).filter(c => {
-      if (c.decision !== true) return false;
+      if (c.decision !== true || contracted(c)) return false;
       const nm = String(c.name || '').replace(/\s+/g, '').toLowerCase() || MC.clientKey(c);
       if (decSeen.has(nm)) return false;
       decSeen.add(nm);
@@ -1176,7 +1178,7 @@
     if (page && page.prefill) page.prefill(c);
   };
   const contractDone = $('#dwContractDone');
-  if (contractDone) contractDone.onclick = () => {
+  if (contractDone) contractDone.onclick = async () => {
     const c = currentClient(); if (!c) return;
     if (!App.zz || !App.zz.ledger) return App.toast('계약 원장을 불러오지 못했습니다.', true);
     const months = Number(prompt(c.name + ' 계약 기간(개월)을 입력하세요: 3 / 6 / 12', '6'));
@@ -1184,8 +1186,12 @@
     const res = App.zz.ledger.add({ name: c.name, months, day: state.today, id: c.id, manager: c.manager });
     if (res.duplicate) return App.toast('이번 달에 이미 등록된 계약입니다.', true);
     if (!res.ok) return;
+    if (c.decision) {
+      try { await App.writeLog(c, { status: '결정업체 해제' }); } catch (e) {}
+    }
     App.toast(c.name + ' · ' + months + '개월 계약 완료. 짱구가 자랐는지 확인해 보세요.');
     renderDrawer();
+    render();
   };
 
   initInform();
