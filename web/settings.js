@@ -161,6 +161,23 @@
       App.toast('Gemini 키를 저장했습니다.');
     } catch (e) { App.toast(e.message, true); }
   };
+
+  if ($('#setNaverAdSave')) $('#setNaverAdSave').onclick = async () => {
+    const cid = ($('#setNaverAdCid').value || '').trim();
+    const key = ($('#setNaverAdKey').value || '').trim();
+    const sec = ($('#setNaverAdSec').value || '').trim();
+    const body = {};
+    if (cid) body.NAVER_AD_CUSTOMER_ID = cid;
+    if (key) body.NAVER_AD_API_KEY = key;
+    if (sec) body.NAVER_AD_SECRET_KEY = sec;
+    if (!Object.keys(body).length) return App.toast('입력된 키가 없습니다.', true);
+    try {
+      const d = await App.api('/api/settings', { method: 'POST', body });
+      state.health = Object.assign({}, state.health, { settings: d.settings });
+      renderKeyState();
+      App.toast('네이버 검색광고 API 키를 저장했습니다.');
+    } catch (e) { App.toast(e.message, true); }
+  };
   $('#setKeyImport').onclick = async () => {
     try {
       const d = await App.api('/api/studio/key/import', { method: 'POST', body: {} });

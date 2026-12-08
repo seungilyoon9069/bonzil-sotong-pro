@@ -153,12 +153,13 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> d
     day_ranks: dict[str, dict] = {}
     latest_top: dict[str, list] = rec.get("latest_top") or {}
 
-    vols = searchad.fetch_volumes(rec["keywords"])
+    vols = searchad.fetch_volumes(rec["keywords"], log=log)
     if vols:
         rec["volumes"] = {**(rec.get("volumes") or {}), **vols}
 
-    for kw in rec["keywords"]:
-        log(f"순위 조회: {kw}")
+    import time
+    for idx_kw, kw in enumerate(rec["keywords"]):
+        log(f"순위 조회 ({idx_kw + 1}/{len(rec['keywords'])}): {kw}")
         try:
             res = naver.search_places(kw, depth=300, target_pid=pid)
             items = res.get("items") or []
@@ -173,6 +174,8 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> d
             day_ranks[kw] = {"rank": rk, "booking_rank": brk, "total": len(items)}
         except Exception as e:
             day_ranks[kw] = {"rank": None, "booking_rank": None, "total": 0, "error": str(e)}
+        if idx_kw < len(rec["keywords"]) - 1:
+            time.sleep(0.4)
 
     rec["latest_top"] = latest_top
     rec["history"][today] = {
