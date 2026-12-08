@@ -95,7 +95,7 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
         area_kws = [keyword] + area_kws
     area_kws = area_kws[:8]
     try:
-        search = naver.search_places(keyword, place.get("x"), place.get("y"), depth=100)
+        search = naver.search_places(keyword, depth=100)
     except naver.PlaceError as e:
         log(f"   검색 실패: {e}")
         search = {"keyword": keyword, "items": [], "total_returned": 0}
@@ -116,7 +116,7 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
         if extra_kw == keyword:
             continue
         try:
-            ex_res = naver.search_places(extra_kw, place.get("x"), place.get("y"), depth=100)
+            ex_res = naver.search_places(extra_kw, depth=100)
             ex_items = ex_res.get("items") or []
             ex_rank = naver.rank_of(ex_items, pid)
             area_exposure.append({"keyword": extra_kw, "rank": ex_rank, "booking_rank": _bk_rank(ex_items), "total": len(ex_items)})
