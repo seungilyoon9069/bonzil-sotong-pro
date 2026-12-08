@@ -9,7 +9,7 @@ from . import browser, config, template
 from .util import date_short, now, safe_filename
 
 PAGE_NAMES = ["1쪽_표지", "2쪽_점수표", "3쪽_경쟁비교", "4쪽_문제점",
-              "5쪽_AI검색", "6쪽_문안", "7쪽_체크리스트"]
+              "5쪽_AI검색", "6쪽_문안", "7쪽_체크리스트", "8쪽_키워드순위"]
 
 
 def _copy_assets(facts: dict, outdir: Path) -> dict:

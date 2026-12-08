@@ -11,7 +11,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import browser, config, maps, naver, net
+from . import browser, config, maps, naver, net, searchad
 from .util import date_label, now, slug, to_int
 
 
@@ -75,14 +75,17 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     addr_for_kw = place.get("road_address") or place.get("address") or ""
     cat = place.get("category") or "펜션"
     search_cat = "펜션" if "민박" in cat else cat
-    area_kws = _area_keywords(addr_for_kw, search_cat)
+    area_kws = [
+        k for k in _area_keywords(addr_for_kw, search_cat)
+        if not k.replace(f" {search_cat}", "").strip().endswith(("면", "읍", "동", "리"))
+    ]
     # 업체 특징(한옥·독채·풀빌라·온수풀·애견 등) 조합 키워드도 함께 수집
     raw_tags = " ".join(place.get("keywords") or []) + " " + (place.get("description") or "") + " " + (place.get("name") or "")
     base_reg = area_kws[0].replace(f" {search_cat}", "").strip() if area_kws else ""
     if base_reg:
         for feat in ("한옥", "독채", "풀빌라", "온수풀", "스파", "자쿠지", "애견", "키즈", "감성"):
             if feat in raw_tags:
-                fk = f"{base_reg} {feat}{search_cat}" if feat in ("한옥", "독채", "키즈", "감성") else f"{base_reg} {feat} {search_cat}"
+                fk = f"{base_reg}{feat}{search_cat}"
                 if fk not in area_kws:
                     area_kws.append(fk)
     if not keyword:
@@ -122,6 +125,10 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
             area_exposure.append({"keyword": extra_kw, "rank": ex_rank, "booking_rank": _bk_rank(ex_items), "total": len(ex_items)})
         except Exception:
             area_exposure.append({"keyword": extra_kw, "rank": None, "booking_rank": None, "total": 0})
+    vols = searchad.fetch_volumes([e["keyword"] for e in area_exposure])
+    for e in area_exposure:
+        e["monthly_volume"] = vols.get(e["keyword"], 0)
+    area_exposure.sort(key=lambda e: min(e.get("rank") or 9999, e.get("booking_rank") or 9999))
     if len(area_exposure) > 1:
         summary_exp = " · ".join(
             f"{e['keyword']} {e['rank']}위" if e["rank"] else f"{e['keyword']} 밖"

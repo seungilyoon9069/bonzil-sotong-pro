@@ -926,9 +926,35 @@ def page_check(d):
 </div>"""
 
 
+# ---------------------------------------------------------------- 8쪽 키워드별 검색량 · 노출 순위
+def page_keywords(d):
+    exp = ((d.get("facts") or {}).get("competitors") or {}).get("area_exposure") or []
+    rows = ""
+    for e in exp:
+        kw = esc(e.get("keyword") or "")
+        vol = e.get("monthly_volume") or 0
+        vol_t = f"{fmt_int(vol)}건" if vol else "-"
+        rk = e.get("rank")
+        rk_t = f"<b>{rk}위</b>" if rk else "<span class=\"muted\">100위 밖</span>"
+        brk = e.get("booking_rank")
+        brk_t = f"<b style=\"color:#0f766e\">{brk}위</b>" if brk else "<span class=\"muted\">-</span>"
+        rows += f"<tr><td class=\"k\"><b>{kw}</b></td><td>{vol_t}</td><td>{rk_t}</td><td>{brk_t}</td></tr>"
+    if not rows:
+        rows = "<tr><td colspan=\"4\" class=\"muted\">수집된 키워드 순위 정보가 없습니다.</td></tr>"
+    return f"""<div class="page">
+  <div class="phead"><span class="pnum">8</span><h2>키워드별 월간 검색량 · 노출 순위</h2></div>
+  <p class="lead">지역과 업체 특징을 조합한 주요 검색어에서 플레이스 순위와 실시간예약 순위를 확인했습니다.</p>
+  <table class="tbl">
+    <thead><tr><th class="k">검색 키워드</th><th>월간 검색량</th><th>플레이스 순위</th><th>실시간예약 순위</th></tr></thead>
+    <tbody>{rows}</tbody>
+  </table>
+  {_footer(d, 8)}
+</div>"""
+
+
 def build_pages(d: dict) -> list[str]:
     return [page_cover(d), page_score(d), page_compare(d), page_issues(d),
-            page_geo(d), page_copy(d), page_check(d)]
+            page_geo(d), page_copy(d), page_check(d), page_keywords(d)]
 
 
 def build_document(pages: list[str], title: str) -> str:

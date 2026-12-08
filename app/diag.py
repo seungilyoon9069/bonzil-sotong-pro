@@ -243,7 +243,7 @@ def recent_reports(limit: int = 20) -> list[dict]:
             "folder": str(d),
             "when": _dt.datetime.fromtimestamp(d.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
             "pdf": pdf if pdf and Path(pdf).exists() else "",
-            "images": [str(p) for p in images if p.name.startswith(("1쪽", "2쪽", "3쪽", "4쪽", "5쪽", "6쪽", "7쪽"))],
+            "images": [str(p) for p in images if p.name.startswith(("1쪽", "2쪽", "3쪽", "4쪽", "5쪽", "6쪽", "7쪽", "8쪽"))],
             "html": str(d / "report.html") if (d / "report.html").exists() else "",
             "has_report": bool(res.exists()),
         })
