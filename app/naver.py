@@ -214,6 +214,23 @@ def fetch_place_facts(pid: str, ptype: str) -> dict:
     road = base.get("roadAddress", "") or ""
     if road and base.get("name") and road.endswith(base["name"]):
         road = road[: -len(base["name"])].strip()
+    talktalk = (
+        _first(pd, "talktalkUrl", "chatBotUrl", default="")
+        or _first(base, "talktalkUrl", "chatBotUrl", default="")
+        or _first(naver_booking, "talktalkUrl", default="")
+        or ""
+    )
+    if not talktalk:
+        for obj in apollo.values():
+            if isinstance(obj, dict):
+                tt = obj.get("talktalkUrl") or obj.get("chatBotUrl") or ""
+                if isinstance(tt, str) and tt.strip():
+                    talktalk = tt.strip()
+                    break
+    if not talktalk:
+        m_tt = re.search(r"https?://talk\.naver\.com/(?:ct/|W[A-Za-z0-9]+)[A-Za-z0-9_/?=&%-]*", html)
+        if m_tt:
+            talktalk = m_tt.group(0)
     return {
         "place_id": pid,
         "business_type": ptype,
@@ -243,8 +260,8 @@ def fetch_place_facts(pid: str, ptype: str) -> dict:
         "review_score": base.get("visitorReviewsScore"),
         "review_blog_cafe": to_int(base.get("cafeBlogReviewsTotal")),
         "opening_hours_missing": bool(missing.get("isBizHourMissing")),
-        "talktalk": _first(pd, "talktalkUrl", default="") or "",
-        "chatbot": _first(pd, "chatBotUrl", default="") or "",
+        "talktalk": talktalk,
+        "chatbot": _first(pd, "chatBotUrl", default="") or _first(base, "chatBotUrl", default="") or "",
         "coupon_count": to_int((_first(pd, "hasCoupon", default={}) or {}).get("count")),
         "has_ai_briefing": bool(pd.get("hasAiBriefing")),
         "new_opening": bool(pd.get("newOpening")),
@@ -343,7 +360,7 @@ def summarize_item(it: dict) -> dict:
         "blog_reviews": _num(it.get("blogCafeReviewCount")),
         "photos": _num(it.get("imageCount")),
         "has_booking": bool(it.get("hasBooking")),
-        "has_talktalk": bool(it.get("talktalkUrl")),
+        "has_talktalk": bool(it.get("talktalkUrl") or it.get("chatBotUrl") or it.get("hasTalktalk")),
         "coupon": bool(it.get("coupon")),
         "has_npay": bool(it.get("hasNPay")),
         "booking_url": it.get("bookingUrl") or "",
