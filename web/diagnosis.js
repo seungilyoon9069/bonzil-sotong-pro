@@ -345,13 +345,26 @@
       const d = await api('/api/diag/recent');
       const items = d.items || [];
       $('#diagRecentCard').classList.toggle('hidden', !items.length);
-      $('#diagRecentList').innerHTML = items.map((it, i) => `<div class="rr" data-i="${i}"><b>${esc(it.name)}</b><span>${esc(it.when)} · ${it.pdf ? 'PDF' : 'HTML'} · 이미지 ${(it.images || []).length}</span></div>`).join('');
-      $$('#diagRecentList .rr').forEach(el => el.onclick = () => {
+      $('#diagRecentList').innerHTML = items.map((it, i) => `<div class="rr" data-i="${i}"><div style="flex:1;min-width:0"><b>${esc(it.name)}</b> <span>${esc(it.when)} · ${it.pdf ? 'PDF' : 'HTML'} · 이미지 ${(it.images || []).length}</span></div><button type="button" class="ghost small" data-del="${i}" title="리포트 삭제">삭제</button></div>`).join('');
+      $$('#diagRecentList .rr').forEach(el => el.onclick = e => {
+        if (e.target.closest('[data-del]')) return;
         const it = items[Number(el.dataset.i)];
         if (!it) return;
         dg.meta = { name: it.name, folder: it.folder, image_folder: it.folder, pdf: it.pdf, images: it.images, html: it.html };
         dg.reportJob = null;
         showResult({ result: dg.meta, log: [] });
+      });
+      $$('#diagRecentList [data-del]').forEach(btn => btn.onclick = async e => {
+        e.stopPropagation();
+        const it = items[Number(btn.dataset.del)];
+        if (!it || !confirm(`'${it.name}' 리포트를 삭제할까요?`)) return;
+        await api('/api/diag/delete', { method: 'POST', body: { folder: it.folder } });
+        if (dg.meta && dg.meta.folder === it.folder) {
+          dg.meta = null;
+          $('#diagResultCard').classList.add('hidden');
+        }
+        App.toast(it.name + ' 리포트 삭제 완료');
+        loadRecent();
       });
       $('#diagRecentBtn').onclick = () => {
         App.go('diagnosis');

@@ -250,6 +250,23 @@ def recent_reports(limit: int = 20) -> list[dict]:
     return out
 
 
+def delete_report(folder_path: str) -> bool:
+    import shutil
+    p = Path(folder_path or "").resolve()
+    root = config.OUTPUT.resolve()
+    if not p.exists() or not p.is_dir() or p == root or root not in p.parents:
+        return False
+    for suffix in ("_진단리포트.pdf", "_전후비교_리포트.pdf"):
+        pdf = root / f"{p.name}{suffix}"
+        if pdf.exists():
+            try:
+                pdf.unlink()
+            except Exception:
+                pass
+    shutil.rmtree(p, ignore_errors=True)
+    return True
+
+
 def list_history(limit: int = 80) -> list[dict]:
     out = []
     root = config.OUTPUT

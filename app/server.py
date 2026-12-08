@@ -729,6 +729,10 @@ class Handler(BaseHTTPRequestHandler):
             job = diag.start_compare(body.get("before_path") or "", body.get("after_path") or "")
             self._json({"ok": True, "job": job["id"]})
             return
+        if path == "/api/diag/delete":
+            ok = diag.delete_report(body.get("folder") or "")
+            self._json({"ok": ok})
+            return
         if path == "/api/rank/check":
             url = (body.get("place_url") or "").strip()
             if not url:
