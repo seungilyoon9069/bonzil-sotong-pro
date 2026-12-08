@@ -229,7 +229,18 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const pick = $('#rkClientPick');
-    if (pick) pick.addEventListener('change', () => { if (pick.value) $('#rkUrl').value = pick.value; });
+    if (pick) pick.addEventListener('change', () => {
+      if (pick.value) {
+        $('#rkUrl').value = pick.value;
+        $('#rkKeywords').value = '';
+      }
+    });
+    const urlInput = $('#rkUrl');
+    if (urlInput) urlInput.addEventListener('input', () => {
+      if (currentRec && urlInput.value.trim() !== (currentRec.url || '').trim()) {
+        $('#rkKeywords').value = '';
+      }
+    });
     const runBtn = $('#rkRun');
     if (runBtn) runBtn.addEventListener('click', () => runCheck($('#rkUrl').value, $('#rkKeywords').value));
     const reBtn = $('#rkRefresh');
