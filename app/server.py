@@ -662,6 +662,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             allowed = {
                 "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "MODEL_GEMINI", "MODEL_CLAUDE", "BRIEF_MODEL",
+                "NAVER_AD_CUSTOMER_ID", "NAVER_AD_API_KEY", "NAVER_AD_SECRET_KEY",
                 "COMPANY", "AUTHOR_NAME", "AUTHOR_TITLE", "AUTHOR_PHONE", "REPORT_SUBTITLE",
                 "COMPETITOR_COUNT", "CALL_GOAL", "STUDIO_DIR",
             }
@@ -669,7 +670,7 @@ class Handler(BaseHTTPRequestHandler):
             for k in allowed:
                 if k in body and body[k] is not None:
                     v = str(body[k]).strip()
-                    if k in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY") and v == "":
+                    if k in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "NAVER_AD_API_KEY", "NAVER_AD_SECRET_KEY") and v == "":
                         continue
                     changes[k] = v
             if changes:
