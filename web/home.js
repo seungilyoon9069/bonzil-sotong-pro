@@ -62,7 +62,14 @@
       return list;
     }
     if (filter === 'decision') {
-      return Object.values(state.clients || {}).filter(c => c.decision === true).map(c => {
+      const seen = new Set();
+      return Object.values(state.clients || {}).filter(c => {
+        if (c.decision !== true) return false;
+        const nm = String(c.name || '').replace(/\s+/g, '').toLowerCase() || MC.clientKey(c);
+        if (seen.has(nm)) return false;
+        seen.add(nm);
+        return true;
+      }).map(c => {
         const r = rows().filter(x => MC.clientKey(x) === MC.clientKey(c)).sort((a, b) => (b.day || '').localeCompare(a.day || ''))[0];
         return { key: MC.clientKey(c), row: r || null, client: c, type: 'dec' };
       }).sort((a, b) => String(b.row ? b.row.day : '').localeCompare(String(a.row ? a.row.day : '')));
@@ -138,7 +145,14 @@
     const todayItems = itemsFor('today');
     const week7 = itemsFor('late', 'week7').length;
     const over7 = itemsFor('late', 'over7').length;
-    const decision = Object.values(state.clients || {}).filter(c => c.decision === true).length;
+    const decSeen = new Set();
+    const decision = Object.values(state.clients || {}).filter(c => {
+      if (c.decision !== true) return false;
+      const nm = String(c.name || '').replace(/\s+/g, '').toLowerCase() || MC.clientKey(c);
+      if (decSeen.has(nm)) return false;
+      decSeen.add(nm);
+      return true;
+    }).length;
     const pri = prioritySet();
     const signal = Object.values(state.clients || {}).filter(c => !c.decision && !c.excluded && !isXVendor(c) && (MC.signal(c) || pri.has(MC.clientKey(c)))).length;
     return {

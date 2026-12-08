@@ -279,6 +279,14 @@ def insert_log(data: bytes, client: dict, entry: str) -> bytes:
     start, end = candidates[0]["start"], candidates[0]["end"]
     while end > start + 1 and re.match(r"^\s*(?:[xX×=*_-]{3,})?\s*$", lines[end - 1]):
         end -= 1
+    if re.search(r"결정\s*업체\s*등록\s*$", entry.strip()):
+        last_dec = None
+        for ln in lines[start:end]:
+            m_dec = re.search(r"결정\s*업체\s*(등록|해제)", ln)
+            if m_dec:
+                last_dec = m_dec.group(1)
+        if last_dec == "등록":
+            return data
     starts = line_starts(data, enc)
     pos = starts[end] if end < len(starts) else len(data)
     nl = _nl_of(text)

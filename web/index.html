@@ -31,6 +31,7 @@
     </nav>
 
     <div class="top-right">
+      <button type="button" class="top-toggle" id="btnScratchpad" title="자유 낙서장 — 막 적고 결정업체·재통·메모로 자동 정리">📝 낙서장</button>
       <button type="button" class="top-cta" id="headerNewClient" title="신규 업체 등록 (원본 메모에 바로 추가)">＋ 신규 업체 등록</button>
       <button type="button" class="top-toggle" id="themeBtn" title="스킨 바꾸기 (아이보리 / 미드나잇 / 클래식)">🎨 <span id="themeLabel">아이보리</span></button>
       <button type="button" class="top-toggle" id="zzHide" title="짱구 캐릭터 숨기기 / 보이기" aria-pressed="false">
@@ -939,6 +940,27 @@
     </div>
   </div>
 
+  <!-- ═══════════════ 낙서장 -->
+  <div class="modal hidden" id="scratchpadModal">
+    <div class="modal-box wide">
+      <div class="modal-head"><h2>📝 낙서장 · 자동 정리</h2><button type="button" class="icon-btn" data-close>✕</button></div>
+      <div class="modal-body">
+        <p class="fine">한 줄에 하나씩 자유롭게 적어 두세요. 정리 버튼을 누르면 업체별로 결정업체·재통·상태·메모를 골라 원본 메모에 바로 기록합니다.</p>
+        <textarea id="spText" class="sp-textarea" rows="7" spellcheck="false" placeholder="예시:&#10;비엔토 결정업체&#10;라메르 내일 오후 2시 재통&#10;서해풀빌라 부재 12/10 오전 10시 재통&#10;페넥스 수수료 비교표 보냄"></textarea>
+        <div class="sp-bar">
+          <button type="button" class="primary" id="spParse">✨ 정리해서 미리보기</button>
+          <button type="button" class="ghost small" id="spClear">지우기</button>
+          <span class="muted" id="spMsg"></span>
+        </div>
+        <datalist id="spClientList"></datalist>
+        <div id="spPreview" class="sp-list"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="primary" id="spApply" disabled>✅ 선택한 항목 반영하기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ═══════════════ 업체 정보 수정 -->
   <div class="modal hidden" id="editClientModal">
     <div class="modal-box">
@@ -981,6 +1003,7 @@
 <script src="diagnosis.js"></script>
 <script src="send.js"></script>
 <script src="fee.js"></script>
+<script src="scratchpad.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>

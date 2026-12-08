@@ -1093,3 +1093,21 @@ input:not([type]):focus{border-color:#9db6e8;box-shadow:0 0 0 3px rgba(42,91,215
 .slot .ph b{color:#0b1523}
 .ph-thumbs .noph{color:#475569;background:#eef2f7;border-color:#c3ceda}
 .slot .drop-hint{color:#64748b}
+
+/* ── 낙서장 */
+.sp-textarea{width:100%;min-height:132px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px;line-height:1.55;resize:vertical;background:#fff}
+.sp-bar{display:flex;align-items:center;gap:8px;margin:10px 0}
+.sp-list{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto}
+.sp-row{display:flex;align-items:flex-start;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fafbfd}
+.sp-row.unmatched{border-color:#f3c68f;background:#fffaf2}
+.sp-chk{padding-top:6px}
+.sp-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.sp-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sp-cname{flex:1;min-width:140px;height:32px!important;font-size:13px;font-weight:600}
+.sp-memo{height:30px!important;font-size:12px}
+.sp-badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:#e2e8f0;color:#1e293b;white-space:nowrap}
+.sp-badge.dec{background:#fef3c7;color:#92400e}
+.sp-badge.cb{background:#dbeafe;color:#1d4ed8}
+.sp-badge.st{background:#dcfce7;color:#166534}
+.sp-warn{font-size:11px;color:#b45309;font-weight:600}
+

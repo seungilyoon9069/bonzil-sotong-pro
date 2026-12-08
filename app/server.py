@@ -20,7 +20,7 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import briefing, clients as client_parser, config, contract, diag, kakao, live, llm, memo, reply, studio, updater
+from . import briefing, clients as client_parser, config, contract, diag, kakao, live, llm, memo, reply, scratchpad, studio, updater
 from .util import now
 
 PORT_DEFAULT = 3458
@@ -311,6 +311,19 @@ class Handler(BaseHTTPRequestHandler):
             self._err(f"{type(e).__name__}: {e}", 500)
 
     def _post_api(self, path: str, body: dict):
+        # -------------------------------------------------- 낙서장
+        if path == "/api/scratchpad/parse":
+            text = str(body.get("text") or "")
+            clients = body.get("clients")
+            if not isinstance(clients, list):
+                clients = []
+                sess = memo_session()
+                if sess.get("connected"):
+                    info = memo.read_memo(sess["path"])
+                    clients = info.get("clients") or []
+            res = scratchpad.parse_scratchpad(text, clients, today=str(body.get("today") or ""))
+            self._json({"ok": True, **res})
+            return
         # -------------------------------------------------- 메모
         if path == "/api/memo/connect":
             info = connect_memo(body.get("path") or "")
