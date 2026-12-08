@@ -160,7 +160,7 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> d
     for kw in rec["keywords"]:
         log(f"순위 조회: {kw}")
         try:
-            res = naver.search_places(kw, depth=300)
+            res = naver.search_places(kw, depth=300, target_pid=pid)
             items = res.get("items") or []
             rk = naver.rank_of(items, pid)
             brk = _booking_rank(items, pid)

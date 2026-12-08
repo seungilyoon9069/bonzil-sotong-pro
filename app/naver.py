@@ -303,7 +303,7 @@ def fetch_news(pid: str, ptype: str, limit: int = 6) -> list[dict]:
 
 
 # ---------------------------------------------------------------- 검색·경쟁사
-def search_places(keyword: str, x=None, y=None, depth: int = 100) -> dict:
+def search_places(keyword: str, x=None, y=None, depth: int = 100, target_pid: str | None = None) -> dict:
     q = urllib.parse.quote(keyword)
     url = f"https://m.place.naver.com/place/list?query={q}"
     if x and y:
@@ -340,10 +340,12 @@ def search_places(keyword: str, x=None, y=None, depth: int = 100) -> dict:
         uniq.append(it)
 
     # 100위 밖(최대 300위)까지 필요할 때만 실제 브라우저 스크롤로 추가 수집
-    if len(uniq) < depth and depth > 80:
+    # (이미 target_pid를 찾았거나 1페이지 결과 자체가 40개 미만이면 스크롤 불필요)
+    already_found = bool(target_pid and any(str(it.get("id")) == str(target_pid) for it in uniq))
+    if not already_found and len(uniq) >= 40 and len(uniq) < depth and depth > 80:
         try:
             from . import browser as _br
-            more = _br.scroll_place_list(keyword, x=x, y=y, depth=depth)
+            more = _br.scroll_place_list(keyword, x=x, y=y, depth=depth, target_pid=target_pid)
             for it in more:
                 pid = str(it.get("id") or "")
                 if not pid or pid in seen:

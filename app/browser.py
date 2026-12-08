@@ -345,7 +345,7 @@ def open_path(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(p)])
 
 
-def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300) -> list[dict]:
+def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300, target_pid: str | None = None) -> list[dict]:
     """실제 브라우저로 네이버 모바일 플레이스 검색 결과를 스크롤해 최대 300위까지 수집한다."""
     import urllib.parse
 
@@ -403,8 +403,8 @@ def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300) -> list[di
                                 pass
 
                     page.on("response", on_resp)
-                    page.goto(url, wait_until="domcontentloaded", timeout=20000)
-                    page.wait_for_timeout(1500)
+                    page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                    page.wait_for_timeout(700)
                     try:
                         ap = page.evaluate("() => window.__APOLLO_STATE__ || null")
                         if ap:
@@ -414,15 +414,17 @@ def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300) -> list[di
 
                     last_cnt = len(collected)
                     stale = 0
-                    for _ in range(12):
+                    for _ in range(8):
                         if len(collected) >= depth:
+                            break
+                        if target_pid and str(target_pid) in seen:
                             break
                         page.evaluate("""() => {
                             const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
                             if (sc) sc.scrollTop = sc.scrollHeight;
                             window.scrollTo(0, document.body.scrollHeight);
                         }""")
-                        page.wait_for_timeout(900)
+                        page.wait_for_timeout(450)
                         if len(collected) == last_cnt:
                             stale += 1
                             if stale >= 2:
