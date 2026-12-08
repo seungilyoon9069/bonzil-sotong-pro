@@ -25,6 +25,8 @@ _NEIGHBOR_REGIONS = {
     "강화도": ["강화", "김포", "인천"],
     "강화": ["강화도", "김포", "인천"],
     "김포": ["강화도", "강화"],
+    "아산": ["천안", "충남", "예산"],
+    "천안": ["아산", "충남"],
     "가평": ["청평", "춘천", "남양주"],
     "양평": ["홍천", "가평"],
     "양양": ["속초", "강릉"],
@@ -52,11 +54,13 @@ def extract_keywords(place: dict, ugc_titles: list[str] | None = None) -> list[s
     search_cat = "펜션" if "민박" in cat else cat
     area_kws = collector._area_keywords(addr, search_cat)
 
-    # 지역 후보: 기본 지역 + 인접 지역 + 블로그 제목 속 지역
+    # 읍·면 단위 유령 키워드는 제외하고 시·군·도 및 인접 도시만 사용
     regions: list[str] = []
     for ak in area_kws:
         r = ak.replace(f" {search_cat}", "").strip()
-        if r and r not in regions:
+        if not r or r.endswith(("면", "읍", "동", "리")):
+            continue
+        if r not in regions:
             regions.append(r)
     if regions:
         for nb in _NEIGHBOR_REGIONS.get(regions[0], []):
@@ -87,7 +91,7 @@ def extract_keywords(place: dict, ugc_titles: list[str] | None = None) -> list[s
             if cand not in kws:
                 kws.append(cand)
 
-    return kws[:20]
+    return kws[:18]
 
 
 def _booking_rank(items: list[dict], pid: str) -> int | None:
