@@ -282,11 +282,21 @@
     field.value = text;
     const panel = $('#informPanel');
     const grid = $('.work-grid');
-    try {
-      const saved = JSON.parse(localStorage.getItem('bonjil-inform-size') || 'null');
-      if (saved && saved.w && grid) grid.style.setProperty('--inform-w', saved.w + 'px');
-      if (saved && saved.h && panel) panel.style.setProperty('--inform-h', saved.h + 'px');
-    } catch (e) { }
+    const saveInformSize = (patch) => {
+      try {
+        const cur = JSON.parse(localStorage.getItem('bonjil-inform-size') || '{}') || {};
+        localStorage.setItem('bonjil-inform-size', JSON.stringify(Object.assign(cur, patch)));
+      } catch (e) { }
+    };
+    const applyInformSize = () => {
+      try {
+        const saved = JSON.parse(localStorage.getItem('bonjil-inform-size') || 'null');
+        if (saved && saved.w && grid) grid.style.setProperty('--inform-w', saved.w + 'px');
+        if (saved && saved.h && panel) panel.style.setProperty('--inform-h', saved.h + 'px');
+        if (saved && saved.subH && panel) panel.style.setProperty('--sub-h', saved.subH + 'px');
+      } catch (e) { }
+    };
+    applyInformSize();
     if (panel && grid && typeof ResizeObserver !== 'undefined') {
       let rt = null;
       new ResizeObserver(() => {
@@ -296,9 +306,59 @@
         if (w >= 210 && w <= 620) grid.style.setProperty('--inform-w', w + 'px');
         clearTimeout(rt);
         rt = setTimeout(() => {
-          try { localStorage.setItem('bonjil-inform-size', JSON.stringify({ w, h })); } catch (e) { }
+          saveInformSize({ w, h });
         }, 120);
       }).observe(panel);
+    }
+    if (panel) {
+      const subHead = panel.querySelector('.inform-sub-head');
+      const subArea = $('#informSubText');
+      if (subHead && subArea) {
+        subHead.addEventListener('mousedown', (e) => {
+          if (e.target.closest('button') || subArea.classList.contains('hidden')) return;
+          e.preventDefault();
+          const startY = e.clientY;
+          const startH = Math.round(subArea.getBoundingClientRect().height) || 110;
+          const maxH = Math.max(120, Math.round(panel.getBoundingClientRect().height) - 180);
+          let lastH = startH;
+          const onMove = (ev) => {
+            lastH = Math.min(maxH, Math.max(44, startH + (startY - ev.clientY)));
+            panel.style.setProperty('--sub-h', lastH + 'px');
+            const calPanel = $('#calInformPanel');
+            if (calPanel) calPanel.style.setProperty('--sub-h', lastH + 'px');
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            saveInformSize({ subH: lastH });
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+      }
+      const foot = panel.querySelector('.inform-foot');
+      if (foot) {
+        foot.addEventListener('mousedown', (e) => {
+          if (e.target.closest('button')) return;
+          e.preventDefault();
+          const startY = e.clientY;
+          const startH = Math.round(panel.getBoundingClientRect().height) || 500;
+          let lastH = startH;
+          const onMove = (ev) => {
+            lastH = Math.min(1600, Math.max(240, startH + (ev.clientY - startY)));
+            panel.style.setProperty('--inform-h', lastH + 'px');
+            const calPanel = $('#calInformPanel');
+            if (calPanel) calPanel.style.setProperty('--inform-h', lastH + 'px');
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            saveInformSize({ h: lastH });
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+      }
     }
     const toTop = () => { try { field.scrollTop = 0; field.setSelectionRange(0, 0); } catch (e) { } };
     toTop();

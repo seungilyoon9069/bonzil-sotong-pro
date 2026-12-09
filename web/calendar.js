@@ -325,18 +325,29 @@
         } catch (e) { }
       });
     }
+    const saveCalSize = (patch) => {
+      try {
+        const cur = JSON.parse(localStorage.getItem('bonjil-inform-size') || '{}') || {};
+        localStorage.setItem('bonjil-inform-size', JSON.stringify(Object.assign(cur, patch)));
+      } catch (e) { }
+    };
     try {
       const saved = JSON.parse(localStorage.getItem('bonjil-inform-size') || 'null');
       const maxInit = Math.max(240, Math.round(window.innerWidth * 0.36));
       const w = (saved && saved.w) ? Math.min(Math.max(210, Number(saved.w)), maxInit) : 280;
       if (layout) layout.style.setProperty('--inform-w', w + 'px');
-      if (panel) panel.style.width = w + 'px';
+      if (panel) {
+        panel.style.width = w + 'px';
+        if (saved && saved.h) panel.style.setProperty('--inform-h', saved.h + 'px');
+        if (saved && saved.subH) panel.style.setProperty('--sub-h', saved.subH + 'px');
+      }
     } catch (e) { }
     if (panel && layout && typeof ResizeObserver !== 'undefined') {
       let rt = null;
       new ResizeObserver(() => {
         if (panel.classList.contains('collapsed')) return;
         const w = Math.round(panel.getBoundingClientRect().width);
+        const h = Math.round(panel.getBoundingClientRect().height);
         const maxAllowed = Math.max(240, Math.round(window.innerWidth * 0.40));
         const clampedW = Math.min(Math.max(210, w), maxAllowed);
         layout.style.setProperty('--inform-w', clampedW + 'px');
@@ -344,9 +355,58 @@
         if (workGrid) workGrid.style.setProperty('--inform-w', clampedW + 'px');
         clearTimeout(rt);
         rt = setTimeout(() => {
-          try { localStorage.setItem('bonjil-inform-size', JSON.stringify({ w: clampedW })); } catch (e) { }
+          saveCalSize({ w: clampedW, h });
         }, 100);
       }).observe(panel);
+    }
+    if (panel) {
+      const subHead = panel.querySelector('.inform-sub-head');
+      if (subHead && subField) {
+        subHead.addEventListener('mousedown', (e) => {
+          if (e.target.closest('button') || subField.classList.contains('hidden')) return;
+          e.preventDefault();
+          const startY = e.clientY;
+          const startH = Math.round(subField.getBoundingClientRect().height) || 110;
+          const maxH = Math.max(120, Math.round(panel.getBoundingClientRect().height) - 180);
+          let lastH = startH;
+          const onMove = (ev) => {
+            lastH = Math.min(maxH, Math.max(44, startH + (startY - ev.clientY)));
+            panel.style.setProperty('--sub-h', lastH + 'px');
+            const homePanel = $('#informPanel');
+            if (homePanel) homePanel.style.setProperty('--sub-h', lastH + 'px');
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            saveCalSize({ subH: lastH });
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+      }
+      const foot = panel.querySelector('.inform-foot');
+      if (foot) {
+        foot.addEventListener('mousedown', (e) => {
+          if (e.target.closest('button')) return;
+          e.preventDefault();
+          const startY = e.clientY;
+          const startH = Math.round(panel.getBoundingClientRect().height) || 500;
+          let lastH = startH;
+          const onMove = (ev) => {
+            lastH = Math.min(1600, Math.max(240, startH + (ev.clientY - startY)));
+            panel.style.setProperty('--inform-h', lastH + 'px');
+            const homePanel = $('#informPanel');
+            if (homePanel) homePanel.style.setProperty('--inform-h', lastH + 'px');
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            saveCalSize({ h: lastH });
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+      }
     }
     syncCalInform();
   }
