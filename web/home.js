@@ -723,8 +723,8 @@
     const wasDecision = !!client.decision;
     const wasExcluded = !!client.excluded;
     try {
-      if (act === 'decision') await App.writeLog(client, { status: wasDecision ? '결정업체 해제' : '결정업체 등록', calendarDay });
-      else if (act === 'exclude') await App.writeLog(client, { status: wasExcluded ? '추천 복원' : '추천에서 제외', calendarDay });
+      if (act === 'decision') await App.writeLog(client, { status: wasDecision ? '결정업체 해제' : '결정업체 등록' });
+      else if (act === 'exclude') await App.writeLog(client, { status: wasExcluded ? '추천 복원' : '추천에서 제외' });
       else await App.writeLog(client, { status: label, memo, calendarDay });
       $('#dwMemo').value = '';
       const shown = act === 'decision' ? (wasDecision ? '결정업체 해제' : '결정업체 등록')

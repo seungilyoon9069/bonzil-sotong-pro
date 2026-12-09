@@ -158,12 +158,12 @@ function analyze(text){
  const location=line.match(/^[*▶▷•·\-\s]*(?:(?:업체|매장)\s*)?주소\s*[:：]\s*(.*)$/);
  if(location){address=location[1].trim();continue}
  const rate=roomRate(line);if(rate)rateLines.push(rate);
- const preference=line.replace(stamp,'').trim();const startMatch=preference.match(/^\*?\s*신규\s*등록일\s*[:：]\s*(\d{4})[./-](\d{1,2})[./-](\d{1,2})$/);
+ const preference=line.replace(stamp,'').replace(calendarCallDateMarker,'').trim();const startMatch=preference.match(/^\*?\s*신규\s*등록일\s*[:：]\s*(\d{4})[./-](\d{1,2})[./-](\d{1,2})$/);
  if(startMatch){const d=date(...startMatch.slice(1));if(d){registeredOn=iso(d);announcementReference=d;announced=resolveAnnouncement(activeHeader,d)}continue}
  const delivery=preference.match(/^카톡 발송 (완료|취소) (\d{4}-\d{2}-\d{2})$/);
  if(delivery){kSent[delivery[2]]=delivery[1]==='완료';continue}
  if(preference==='추천에서 제외'||preference==='추천 복원'){excluded=preference==='추천에서 제외';continue}
- const flag=line.replace(stamp,'').trim().match(/^\*?\s*결정\s*업체(?:\s*[:：]?\s*(등록|해제))?$/);
+ const flag=preference.match(/^[*★☆•·\-\s]*결정\s*업체(?:\s*[:：]?\s*(등록|해제))?$/);
  if(flag){decision=flag[1]!=='해제';continue}
  if(/^\*?\s*매장\s*연락처\s*[:：]/.test(line))phone=line.split(/[:：]/).pop().trim();
   if(awaitUrl&&line){awaitUrl=false;let link=placeLink(line);if(link){place=link;continue}}

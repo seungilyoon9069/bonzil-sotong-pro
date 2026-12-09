@@ -92,13 +92,15 @@ def parse(text: str) -> list[dict]:
         if sent:
             cur["kSent"][sent.group(2)] = sent.group(1) == "완료"
             continue
-        if line.endswith("추천에서 제외"):
+        clean = STAMP.sub(r"\4", line) if STAMP.match(line) else line
+        clean = re.sub(r"\s*\[통화 대상일 [^\]]+\]\s*$", "", clean).strip()
+        if clean.endswith("추천에서 제외"):
             cur["excluded"] = True
             continue
-        if line.endswith("추천 복원"):
+        if clean.endswith("추천 복원"):
             cur["excluded"] = False
             continue
-        flag = re.match(rf"^{MARK}*결정\s*업체(?:\s*[:：]?\s*(등록|해제))?$", line)
+        flag = re.match(rf"^{MARK}*결정\s*업체(?:\s*[:：]?\s*(등록|해제))?$", clean)
         if flag:
             cur["decision"] = flag.group(1) != "해제"
             continue
