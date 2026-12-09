@@ -25,6 +25,7 @@
       <button type="button" data-tab="secretary" data-sub="reply">짱구비서</button>
       <button type="button" data-tab="secretary" data-sub="live">영업 브리핑</button>
       <button type="button" data-tab="diagnosis">진단 리포트</button>
+      <button type="button" data-tab="care">관리 리포트</button>
       <button type="button" data-tab="rank">순위 추적</button>
       <button type="button" data-tab="send">발송 센터</button>
       <button type="button" data-tab="fee">수수료 리포트</button>
@@ -552,6 +553,101 @@
       </section>
     </section>
 
+    <!-- ═══════════════════════════════ 관리 리포트 (기존 계약 업체) -->
+    <section class="page hidden" id="page-care">
+      <div class="diag-top">
+        <div class="diag-intro">
+          <h2>기존 계약 업체, 정기 관리 리포트</h2>
+          <p>점수·감점 대신 현재 잘 유지되고 있는 세팅과 키워드 노출 순위, 다음 달 운영 포인트를 4쪽 PDF와 카톡용 이미지로 만듭니다.</p>
+          <div class="flowline"><span><b>1</b> 자동 수집</span><i></i><span><b>2</b> 관리 점검</span><i></i><span><b>3</b> PDF · 이미지</span></div>
+        </div>
+        <div class="diag-chips">
+          <span class="chip" id="careChipBrowser">브라우저 확인 중</span>
+          <span class="chip" id="careChipGemini">Gemini</span>
+          <button type="button" class="ghost" id="careRecentBtn">최근 관리 리포트</button>
+        </div>
+      </div>
+
+      <div class="diag-grid">
+        <section class="card step-card" id="careStep1">
+          <div class="step-head"><span class="num">1</span><div><h3>플레이스 현황 수집 <small>0원</small></h3><p>리뷰·사진·대표키워드·예약·톡톡 및 키워드 순위를 모읍니다.</p></div></div>
+          <form id="careForm" class="form-grid">
+            <label>업체명 <span class="opt">선택</span><input id="crName" placeholder="비우면 플레이스 상호" autocomplete="off"></label>
+            <label>지역 + 핵심 키워드 <span class="opt">선택</span><input id="crKeyword" placeholder="비우면 자동 (예: 강화 한옥펜션)" autocomplete="off"></label>
+            <label class="span2">네이버 플레이스 주소 <span class="req">필수</span><input id="crPlace" placeholder="https://naver.me/... 또는 place.naver.com/..." autocomplete="off"></label>
+            <div class="btn-row span2">
+              <button type="submit" class="primary" id="crCollect">자동 수집 시작</button>
+            </div>
+          </form>
+          <p class="fine">기존에 계약·세팅해 드린 업체의 플레이스 주소를 붙여넣으면 긍정적 점검 기준으로 리포트를 만듭니다.</p>
+        </section>
+
+        <section class="card log-card hidden" id="careLogCard">
+          <div class="log-head"><span class="spinner" id="careSpinner"></span><b id="careLogTitle">작업 중</b><span class="muted" id="careLogState"></span></div>
+          <pre id="careLog"></pre>
+        </section>
+      </div>
+
+      <section class="card hidden" id="careSummary">
+        <div class="step-head"><span class="num done">✓</span><div><h3>수집 결과</h3><p id="crSumName">—</p></div></div>
+        <div class="stats" id="crStats"></div>
+      </section>
+
+      <section class="card hidden" id="careStep2">
+        <div class="step-head"><span class="num">2</span><div><h3>정기 관리 점검 작성</h3><p>세 방법 중 하나를 선택하세요. A는 결제 없이 0원입니다.</p></div></div>
+        <div class="seg" id="careModes">
+          <button type="button" data-mode="paste" class="on">A · 복붙 (0원)</button>
+          <button type="button" data-mode="gemini">B · Gemini 무료</button>
+          <button type="button" data-mode="claude">C · Claude API</button>
+        </div>
+
+        <div class="pane" id="carePanePaste">
+          <div class="guide">
+            <b>Claude·ChatGPT 웹에 붙여넣는 방법</b>
+            <ol><li><b>프롬프트 복사</b>를 누릅니다.</li><li>Claude 또는 ChatGPT 새 대화에 붙여넣고 보냅니다.</li><li>나온 JSON 답변을 아래에 붙여넣고 <b>관리 점검 확정</b>을 누릅니다.</li></ol>
+          </div>
+          <div class="btn-row"><button type="button" class="primary" id="crCopyPrompt">프롬프트 복사</button><button type="button" class="ghost" id="crShowPrompt">프롬프트 보기</button><span class="muted" id="crPromptLen"></span></div>
+          <textarea id="crPromptBox" class="mono hidden" rows="8" readonly></textarea>
+          <label class="stack">AI가 준 JSON 붙여넣기<textarea id="crPasteBox" class="mono" rows="8" placeholder='{ "headline": "...", "checklist": [...] }'></textarea></label>
+          <div class="btn-row"><button type="button" class="primary" id="crPasteRun">이 결과로 리포트 생성</button><span class="muted" id="crPasteHint"></span></div>
+        </div>
+        <div class="pane hidden" id="carePaneGemini">
+          <div class="guide"><b>Gemini 무료 API</b> — 1클릭으로 관리 점검 리포트를 작성합니다.</div>
+          <div class="keyline" id="crGeminiKeyLine">키 상태 확인 중…</div>
+          <div class="btn-row"><button type="button" class="primary" id="crGeminiRun">Gemini로 관리 리포트 생성</button><span class="muted">1분 내외 걸립니다.</span></div>
+        </div>
+        <div class="pane hidden" id="carePaneClaude">
+          <div class="guide"><b>Claude API</b> — 크레딧이 있을 때 사용합니다.</div>
+          <div class="keyline" id="crClaudeKeyLine">키 상태 확인 중…</div>
+          <div class="btn-row"><button type="button" class="primary" id="crClaudeRun">Claude로 관리 리포트 생성</button><span class="muted" id="crClaudeModel"></span></div>
+        </div>
+      </section>
+
+      <section class="card hidden" id="careStep3">
+        <div class="step-head"><span class="num">3</span><div><h3>PDF · 카톡용 이미지 (4쪽)</h3><p id="crResultName">—</p></div></div>
+        <div class="btn-row wrap">
+          <button type="button" class="primary" id="crOpenPdf">PDF 열기</button>
+          <button type="button" class="primary alt" id="crOpenImages">카톡용 이미지 폴더 열기</button>
+          <button type="button" class="ghost" id="crOpenFolder">출력 폴더</button>
+          <button type="button" class="ghost" id="crSendReport">이 폴더로 카톡 발송</button>
+        </div>
+        <div class="thumbs" id="crThumbs"></div>
+        <div id="crKakaoBox" class="hidden" style="margin-top:12px;padding:12px;border-radius:10px;background:var(--bg-soft,#f8fafc);border:1px solid var(--line,#e2e8f0);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <b>대표님께 보낼 카톡 안내 멘트</b>
+            <button type="button" class="ghost small" id="crCopyKakao">멘트 복사</button>
+          </div>
+          <textarea id="crKakaoText" rows="5" style="width:100%;font-size:13px;" readonly></textarea>
+        </div>
+        <div class="warnbox hidden" id="crWarnBox"></div>
+      </section>
+
+      <section class="card hidden" id="careRecentCard">
+        <div class="card-head"><h3>최근 관리 리포트</h3><span class="muted">output 폴더 기준</span></div>
+        <div id="careRecentList" class="recent-reports"></div>
+      </section>
+    </section>
+
     <!-- ═══════════════════════════════ 순위 추적 -->
     <section class="page hidden" id="page-rank">
       <section class="card">
@@ -1065,6 +1161,7 @@
 <script src="secretary.js"></script>
 <script src="contract.js"></script>
 <script src="diagnosis.js"></script>
+<script src="care.js"></script>
 <script src="rank.js"></script>
 <script src="send.js"></script>
 <script src="fee.js"></script>

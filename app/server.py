@@ -278,6 +278,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/diag/recent":
             self._json({"ok": True, "items": diag.recent_reports()})
             return
+        if path == "/api/care/recent":
+            self._json({"ok": True, "items": diag.care.recent_reports()})
+            return
+        if path.startswith("/api/care/prompt/"):
+            jid = path.rsplit("/", 1)[-1]
+            try:
+                self._json({"ok": True, "prompt": diag.care_prompt_for(jid)})
+            except ValueError as e:
+                self._err(str(e), 404)
+            return
         if path == "/api/diag/history":
             self._json({"ok": True, "items": diag.list_history()})
             return
@@ -731,6 +741,19 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "job": job["id"]})
             return
         if path == "/api/diag/delete":
+            ok = diag.delete_report(body.get("folder") or "")
+            self._json({"ok": ok})
+            return
+        if path == "/api/care/ai":
+            job = diag.start_care_ai(body.get("job_id") or "", body.get("provider") or "gemini",
+                                     body.get("text") or "")
+            self._json({"ok": True, "job": job["id"]})
+            return
+        if path == "/api/care/report":
+            job = diag.start_care_report(body.get("job_id") or "")
+            self._json({"ok": True, "job": job["id"]})
+            return
+        if path == "/api/care/delete":
             ok = diag.delete_report(body.get("folder") or "")
             self._json({"ok": ok})
             return

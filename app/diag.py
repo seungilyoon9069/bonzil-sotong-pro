@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, browser, collector, config, geo, promptkit, rank_tracker, report as report_mod
+from . import ai, browser, care, collector, config, geo, promptkit, rank_tracker, report as report_mod
 from .util import now, parse_json_loose
 
 JOBS: dict[str, dict] = {}
@@ -326,5 +326,61 @@ def start_rank_check(place_url: str, keywords: list[str] | None = None) -> dict:
     def work():
         rec = rank_tracker.run_check(place_url, keywords=keywords, log=lambda m: job_log(job, m))
         job_done(job, rec)
+    run_bg(job, work)
+    return job
+
+
+# ---------------------------------------------------------------- 관리 리포트 (기존 계약 업체)
+def care_prompt_for(job_id: str) -> str:
+    job = JOBS.get(job_id)
+    if not job or not job.get("facts"):
+        raise ValueError("수집 데이터가 없습니다.")
+    return care.build_prompt(job["facts"], config.public_settings())
+
+
+def start_care_ai(job_id: str, provider: str, pasted: str = "") -> dict:
+    src = JOBS.get(job_id)
+    if not src or not src.get("facts"):
+        raise ValueError("먼저 1단계 수집을 마쳐 주세요.")
+    job = new_job("ai", source_job=job_id)
+
+    def work():
+        facts = src["facts"]
+        prompt = care.build_prompt(facts, config.public_settings())
+        if provider == "paste":
+            job_log(job, "붙여넣은 관리 점검 결과를 확인합니다.")
+            obj = parse_json_loose(pasted)
+            raw = pasted
+        else:
+            job_log(job, f"{provider} API로 관리 점검 리포트를 생성합니다. (1~2분)")
+            obj, raw = ai.run(provider, prompt)
+        obj, warns = care.validate(obj, facts)
+        for w in warns:
+            job_log(job, f"확인 · {w}")
+        job["care_report"] = obj
+        job["warnings"] = warns
+        src["care_report"] = obj
+        src["warnings"] = warns
+        job_done(job, {"warnings": warns, "headline": obj.get("headline")})
+    run_bg(job, work)
+    return job
+
+
+def start_care_report(job_id: str) -> dict:
+    src = JOBS.get(job_id)
+    facts = (src or {}).get("facts")
+    rep = (src or {}).get("care_report")
+    if not facts:
+        raise ValueError("수집 데이터가 없습니다. 1단계를 먼저 실행해 주세요.")
+    if not rep:
+        raise ValueError("관리 점검 결과가 없습니다. 2단계 AI 점검 또는 붙여넣기를 먼저 해 주세요.")
+    job = new_job("report", source_job=job_id)
+
+    def work():
+        job_log(job, "4쪽 관리 점검 리포트를 만듭니다.")
+        meta = care.generate(facts, rep, config.public_settings(), log=lambda m: job_log(job, m))
+        if not meta.get("pdf"):
+            job_log(job, "PDF 생성에 실패했습니다. Edge/Chrome 설치 상태를 확인해 주세요.")
+        job_done(job, meta)
     run_bg(job, work)
     return job
