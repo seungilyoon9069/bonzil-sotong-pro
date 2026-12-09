@@ -1,4 +1,4 @@
-"""기존 계약 업체용 정기 관리 점검 리포트 (긍정적 점검 · 5쪽 PDF/PNG).
+"""기존 계약 업체용 정기 관리 점검 리포트 (긍정적 점검 · 4~7쪽 PDF/PNG).
 
 신규 영업용 진단 리포트(점수·등급·문제점 지적)와 분리해,
 이미 계약 후 세팅·관리를 받고 있는 업체 대표님께
@@ -16,6 +16,9 @@ from .util import date_ko, date_short, fmt_int, now, safe_filename, to_int
 CARE_PAGE_NAMES = ["1쪽_표지", "2쪽_세팅점검", "3쪽_키워드노출", "4쪽_블로그노출", "5쪽_운영제안"]
 CARE_PAGE_NAMES_NO_BLOG = ["1쪽_표지", "2쪽_세팅점검", "3쪽_키워드노출", "4쪽_운영제안"]
 
+BLOG_FIGS_ON_TABLE_PAGE = 2     # 4쪽(노출 표와 같은 쪽)에 함께 넣는 캡처 수
+BLOG_FIGS_PER_PAGE = 4          # 이후 블로그 쪽은 2열 × 2행까지
+
 
 def blog_hits_of(facts: dict) -> list[dict]:
     """20위권 안에 확인된 업체 블로그 글만 (순위 오름차순)."""
@@ -25,9 +28,44 @@ def blog_hits_of(facts: dict) -> list[dict]:
     return hits
 
 
+def blog_fig_items(facts: dict) -> list[tuple[dict, str]]:
+    """노출된 글 중 강조 캡처가 실제로 저장된 것 전부(순위 순).
+
+    generate() 전에는 screenshots의 원본 경로를, 후에는 assets/ 복사본을 쓴다.
+    """
+    fmap = facts.get("figure_files") or {}
+    shots = facts.get("screenshots") or {}
+    items: list[tuple[dict, str]] = []
+    for b in blog_hits_of(facts):
+        key = b.get("shot_key") or ""
+        if not key:
+            continue
+        src = fmap.get(key) or shots.get(key) or ""
+        if src:
+            items.append((b, src))
+    return items
+
+
+def blog_fig_pages(facts: dict) -> list[list[tuple[dict, str]]]:
+    """블로그 쪽별 캡처 묶음. 첫 묶음은 4쪽 표 아래, 나머지는 2열 그리드 쪽에 들어간다."""
+    figs = blog_fig_items(facts)
+    groups: list[list[tuple[dict, str]]] = [figs[:BLOG_FIGS_ON_TABLE_PAGE]]
+    rest = figs[BLOG_FIGS_ON_TABLE_PAGE:]
+    for i in range(0, len(rest), BLOG_FIGS_PER_PAGE):
+        groups.append(rest[i:i + BLOG_FIGS_PER_PAGE])
+    return groups
+
+
 def page_names(facts: dict) -> list[str]:
-    """블로그탭 20위권 노출이 하나도 없으면 4쪽 구성으로 만든다."""
-    return CARE_PAGE_NAMES if blog_hits_of(facts) else CARE_PAGE_NAMES_NO_BLOG
+    """노출 캡처 수에 맞춘 쪽 구성을 돌려준다(노출 0건 4쪽 ~ 캡처 8장 7쪽)."""
+    if not blog_hits_of(facts):
+        return list(CARE_PAGE_NAMES_NO_BLOG)
+    groups = blog_fig_pages(facts)
+    names = ["1쪽_표지", "2쪽_세팅점검", "3쪽_키워드노출", "4쪽_블로그노출"]
+    for i in range(1, len(groups)):
+        names.append(f"{4 + i}쪽_블로그노출{i + 1}")
+    names.append(f"{4 + len(groups)}쪽_운영제안")
+    return names
 
 
 def build_prompt(facts: dict, settings: dict) -> str:
@@ -273,6 +311,79 @@ def _status_badge(status: str) -> str:
     return '<span class="badge ok" style="background:#ecfdf5;color:#15803d;border:1px solid #bbf7d0;">✅ 정상 유지</span>'
 
 
+def _ratio(facts: dict, src: str) -> float:
+    """이미지 가로/세로 비율(모르면 블로그탭 캡처 기본값)."""
+    w_px, h_px = _img_size(_asset_path(facts, src))
+    return (w_px / h_px) if (w_px and h_px) else 1.25
+
+
+def _fig_cell(facts: dict, pair: tuple[dict, str], w_mm: float, h_mm: float) -> str:
+    """캡처 1장 — 위에 키워드·순위 라벨, 아래에 강조 캡처 사진."""
+    b, src = pair
+    cap = f"🔍 '{template.esc(b.get('keyword') or '')}' · 블로그탭 {b.get('rank')}위 노출"
+    return (
+        f'<figure style="width:{w_mm:.1f}mm;margin:0;">'
+        f'<div style="font-size:8.1pt;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;'
+        f'border-radius:6px 6px 0 0;padding:1.9mm 2.6mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{cap}</div>'
+        f'<img src="{template.esc(src)}" style="display:block;width:100%;height:{h_mm:.1f}mm;object-fit:cover;object-position:top center;'
+        f'border:1px solid #e2e8f0;border-top:none;border-radius:0 0 6px 6px;">'
+        f'</figure>'
+    )
+
+
+def _fig_row(facts: dict, items: list[tuple[dict, str]], *, base_h: float = 74.0,
+             avail: float = 172.0, gap: float = 3.6) -> str:
+    """캡처를 한 줄에 나란히 — 사진 높이를 똑같이 맞춘다(PC·모바일 캡처가 섞여도 깔끔하게)."""
+    if not items:
+        return ""
+    ratios = [_ratio(facts, src) for _, src in items]
+    room = avail - gap * max(0, len(items) - 1)
+    rsum = sum(ratios) or 1.0
+    h = max(30.0, min(base_h, room / rsum))
+    cells = "".join(_fig_cell(facts, pair, r * h, h) for pair, r in zip(items, ratios))
+    return (f'<div style="display:flex;gap:{gap}mm;margin-top:4mm;align-items:flex-start;'
+            f'justify-content:center;">{cells}</div>')
+
+
+def _fig_grid(facts: dict, items: list[tuple[dict, str]], *, cell_w: float = 86.0,
+              max_h: float = 78.0, gap: float = 4.0) -> str:
+    """2열 그리드(한 쪽에 최대 4장) — 모든 사진 높이를 같게 맞춰 크게 보여 준다."""
+    if not items:
+        return ""
+    if len(items) == 1:
+        return _fig_row(facts, items, base_h=112.0, gap=gap)
+    ratios = [_ratio(facts, src) for _, src in items]
+    h = max_h
+    for r in ratios:
+        if r:
+            h = min(h, cell_w / r)
+    h = max(h, 40.0)
+    cells = "".join(
+        f'<div style="width:{cell_w}mm;display:flex;justify-content:center;">'
+        f'{_fig_cell(facts, pair, min(cell_w, r * h), h)}</div>'
+        for pair, r in zip(items, ratios)
+    )
+    return (f'<div style="display:flex;flex-wrap:wrap;gap:{gap}mm;margin-top:4mm;'
+            f'align-content:flex-start;">{cells}</div>')
+
+
+def _p4_base_h(n_figs: int, n_rows: int) -> float:
+    """4쪽 표 아래 캡처 높이 — 표 줄이 많으면 사진을 줄여 한 쪽에 담는다."""
+    if n_figs <= 1:
+        return 112.0 if n_rows <= 5 else (90.0 if n_rows <= 6 else (78.0 if n_rows <= 7 else 68.0))
+    return 74.0 if n_rows <= 5 else 62.0
+
+
+def _comment_box(title: str, text: str, *, top: float = 4.0) -> str:
+    """하단 코멘트 박스(문안이 비어 있으면 그리지 않는다)."""
+    if not (text or "").strip():
+        return ""
+    return (f'<div style="margin-top:{top}mm;padding:3.8mm 4.2mm;border-radius:10px;background:#f0fdf4;'
+            f'border:1px solid #bbf7d0;">'
+            f'<div style="font-size:8.8pt;font-weight:700;color:#15803d;margin-bottom:1.2mm;">{template.esc(title)}</div>'
+            f'<div style="font-size:8.8pt;line-height:1.55;color:#1e293b;">{template.rich(text)}</div></div>')
+
+
 def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
     p = facts.get("place") or {}
     name = p.get("name") or (facts.get("input") or {}).get("business_name") or "관리 업체"
@@ -291,9 +402,12 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
     fig = (facts.get("figure_files") or {}).get("home") or (facts.get("figure_files") or {}).get("place_main") or ""
 
     # 20위권 안에 노출된 글이 하나라도 있을 때만 블로그탭 쪽을 넣는다.
+    # 노출 캡처가 많으면 블로그 쪽을 2열 그리드로 늘리고, 마지막 쪽 번호는 전체 쪽수로 계산한다.
     blog_hits = blog_hits_of(facts)
     with_blog = bool(blog_hits)
-    total = 5 if with_blog else 4
+    names = page_names(facts)
+    total = len(names)
+    fig_pages = blog_fig_pages(facts) if with_blog else []
 
     def footer(n: int) -> str:
         return (f'<div style="position:absolute;left:14mm;right:14mm;bottom:9mm;display:flex;justify-content:space-between;'
@@ -412,9 +526,9 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
             return f"<b style='color:#0f766e'>{rk}위</b>"
         return f"<b style='color:#475569'>{rk}위</b>"
 
-    kw_list_txt = ", ".join(b.get("keyword") for b in blog_sorted[:6] if b.get("keyword"))
+    kw_list_txt = ", ".join(b.get("keyword") for b in blog_sorted if b.get("keyword"))
     blog_rows = ""
-    for b in blog_sorted[:6]:
+    for b in blog_sorted:
         kw = template.esc(b.get("keyword") or "")
         kind = template.esc(b.get("match_type") or "-")
         title = template.esc((b.get("title") or "")[:60])
@@ -428,55 +542,39 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
                   f'<thead><tr><th>검색 키워드</th><th>블로그탭 순위</th><th>구분</th><th>노출 글 제목 · 블로그명</th></tr></thead>'
                   f'<tbody>{blog_rows}</tbody></table>')
 
-    fig_cells = ""
-    fmap = facts.get("figure_files") or {}
-    fig_items = []
-    for b in blog_hits:
-        src = fmap.get(b.get("shot_key") or "")
-        if src and len(fig_items) < 2:
-            fig_items.append((b, src))
-    multi = len(fig_items) > 1
-    # 사진 높이를 똑같이 맞춘다(PC·모바일 캡처가 섞여도 줄이 깔끔하게)
-    ratios = []
-    for b, src in fig_items:
-        w_px, h_px = _img_size(_asset_path(facts, src))
-        ratios.append((w_px / h_px) if (w_px and h_px) else 1.5)
-    avail = 172.0
-    gap = 3.6
-    base_h = 74.0 if multi else 112.0
-    widths = [base_h * r for r in ratios]
-    total_w = sum(widths) + gap * max(0, len(widths) - 1)
-    scale = min(1.0, avail / total_w) if total_w else 1.0
-    h_mm = base_h * scale
-    for (b, src), ratio, w_mm in zip(fig_items, ratios, [w * scale for w in widths]):
-        cap = f"🔍 '{template.esc(b.get('keyword') or '')}' · 블로그탭 {b.get('rank')}위 노출"
-        cell = (
-            f'<figure style="width:{w_mm:.1f}mm;flex:0 0 {w_mm:.1f}mm;margin:0;">'
-            f'<div style="font-size:8.1pt;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;'
-            f'border-radius:6px 6px 0 0;padding:1.9mm 2.6mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{cap}</div>'
-            f'<img src="{template.esc(src)}" style="display:block;width:100%;height:{h_mm:.1f}mm;object-fit:cover;object-position:top center;'
-            f'border:1px solid #e2e8f0;border-top:none;border-radius:0 0 6px 6px;">'
-            f'</figure>'
-        )
-        fig_cells += cell if multi else f'<div style="display:flex;justify-content:center;">{cell}</div>'
-    fig_html = (f'<div style="display:flex;gap:{gap}mm;margin-top:4mm;align-items:flex-start;justify-content:center;">{fig_cells}</div>'
-                if fig_cells else "")
-
-    blog_extra = ""
-
     blog_comment = report.get("blog_comment") or ""
+    # 노출된 캡처는 한 장도 버리지 않는다. 앞 2장은 표와 같은 4쪽, 나머지는 2열 그리드 쪽으로.
+    first_group = fig_pages[0] if fig_pages else []
+    fig4 = _fig_row(facts, first_group, base_h=_p4_base_h(len(first_group), len(blog_sorted)))
+    only_one_blog_page = len(fig_pages) <= 1
+    more_note = ""
+    if not only_one_blog_page:
+        rest_n = len(blog_fig_items(facts)) - len(first_group)
+        more_note = (f'<div style="margin-top:5mm;text-align:center;font-size:8.6pt;color:#64748b;">'
+                     f'나머지 {rest_n}개 키워드의 노출 화면은 5쪽에 이어서 담았습니다.</div>')
+
     p4 = f"""<div class="page">
   <div class="sechead"><span class="secnum" style="background:#0f766e;">4</span><h2>네이버 블로그탭 상위 노출 현황</h2></div>
   <p class="lead">대표 업체를 찾는 손님이 검색하는 키워드로 네이버 <b>블로그탭</b>을 확인했습니다. 상위 20위 안에 노출된 {template.esc(name)} 관련 글입니다.</p>
   {blog_table}
-  {fig_html}
-  {blog_extra}
-  <div style="margin-top:4mm;padding:3.8mm 4.2mm;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;">
-    <div style="font-size:8.8pt;font-weight:700;color:#15803d;margin-bottom:1.2mm;">블로그탭 노출 코멘트</div>
-    <div style="font-size:8.8pt;line-height:1.55;color:#1e293b;">{template.rich(blog_comment)}</div>
-  </div>
+  {fig4}
+  {more_note}
+  {_comment_box("블로그탭 노출 코멘트", blog_comment) if only_one_blog_page else ""}
   {footer(4)}
 </div>"""
+
+    # 캡처가 남아 있으면 블로그 쪽을 이어서 만든다(2열 × 2행, 사진 높이 동일)
+    extra_pages: list[str] = []
+    for gi, group in enumerate(fig_pages[1:], start=1):
+        no = 4 + gi
+        is_last = gi == len(fig_pages) - 1
+        extra_pages.append(f"""<div class="page">
+  <div class="sechead"><span class="secnum" style="background:#0f766e;">{no}</span><h2>네이버 블로그탭 상위 노출 화면 {gi + 1}</h2></div>
+  <p class="lead">앞서 소개한 키워드에 이어, 나머지 키워드의 블로그탭 노출 화면입니다. 상위에 노출된 글을 빨간 박스로 표시했습니다.</p>
+  {_fig_grid(facts, group)}
+  {_comment_box("블로그탭 노출 코멘트", blog_comment) if is_last else ""}
+  {footer(no)}
+</div>""")
 
     # 5쪽 강점 · 다음 달 운영 제안
     hi_html = ""
@@ -494,9 +592,9 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
     <div class="body"><div class="t">{template.rich(a.get('title',''))}</div><div class="d">{template.rich(a.get('desc',''))}</div></div>
     <div class="time" style="color:#0f766e;">{template.esc(a.get('timing','다음 달'))}</div>
   </div>"""
-    last_no = 5 if with_blog else 4
+    last_no = total
     p5 = f"""<div class="page">
-  <div class="sechead"><span class="secnum" style="background:#0f766e;">{5 if with_blog else 4}</span><h2>이번 달 강점 · 다음 달 운영 제안</h2></div>
+  <div class="sechead"><span class="secnum" style="background:#0f766e;">{last_no}</span><h2>이번 달 강점 · 다음 달 운영 제안</h2></div>
   <div style="font-size:9.8pt;font-weight:700;margin:2.5mm 0 2mm;color:#0f172a;">현재 잘 잡혀 있는 강점</div>
   {hi_html}
   <div style="font-size:9.8pt;font-weight:700;margin:4mm 0 2mm;color:#0f172a;">다음 달 추가 운영 포인트</div>
@@ -508,7 +606,9 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
   {footer(last_no)}
 </div>"""
 
-    return [p1, p2, p3, p4, p5] if with_blog else [p1, p2, p3, p5]
+    if with_blog:
+        return [p1, p2, p3, p4, *extra_pages, p5]
+    return [p1, p2, p3, p5]
 
 
 def generate(facts: dict, report: dict, settings: dict, log=print) -> dict:

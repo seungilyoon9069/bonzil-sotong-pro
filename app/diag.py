@@ -391,8 +391,8 @@ def start_care_report(job_id: str) -> dict:
     job["warnings"] = list((src or {}).get("warnings") or [])
 
     def work():
-        n = 5 if care.blog_hits_of(facts) else 4
-        job_log(job, f"{n}쪽 관리 점검 리포트를 만듭니다." + (" (블로그탭 20위권 노출 포함)" if n == 5 else ""))
+        n = len(care.page_names(facts))
+        job_log(job, f"{n}쪽 관리 점검 리포트를 만듭니다." + (" (블로그탭 20위권 노출 포함)" if care.blog_hits_of(facts) else ""))
         meta = care.generate(facts, rep, config.public_settings(), log=lambda m: job_log(job, m))
         if not meta.get("pdf"):
             job_log(job, "PDF 생성에 실패했습니다. Edge/Chrome 설치 상태를 확인해 주세요.")

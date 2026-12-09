@@ -278,9 +278,9 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     return facts
 
 
-BLOG_KEYWORD_LIMIT = 5          # 블로그탭을 확인할 키워드 수
+BLOG_KEYWORD_LIMIT = 8          # 블로그탭을 확인할 키워드 수(노출이 많을수록 리포트도 풍성하게)
 BLOG_RANK_LIMIT = 20            # 관리 리포트에는 20위권까지만 본다(없으면 아예 언급하지 않음)
-BLOG_SHOT_LIMIT = 3             # 실제 캡처를 저장할 최대 장수(시간 절약)
+BLOG_SHOT_LIMIT = 8             # 20위권 안에 노출된 키워드는 전부 캡처(최대 8장)
 
 
 def _blog_keywords(area_exposure: list[dict], keyword: str, limit: int = BLOG_KEYWORD_LIMIT) -> list[str]:

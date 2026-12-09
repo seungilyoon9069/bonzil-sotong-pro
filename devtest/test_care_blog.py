@@ -1,6 +1,10 @@
-"""관리 리포트 구성 테스트 — 블로그탭 20위권 노출이 있을 때 5쪽 / 없을 때 4쪽.
+"""관리 리포트 구성 테스트 — 블로그탭 20위권 노출 캡처 수에 따라 4~7쪽.
 
 실행:  python devtest/test_care_blog.py
+  · 노출 0건            → 4쪽
+  · 노출 캡처 1~2장      → 5쪽
+  · 노출 캡처 3~6장      → 6쪽 (4쪽 표+2장 / 5쪽 2열 그리드+코멘트)
+  · 노출 캡처 7~8장      → 7쪽 (블로그 쪽 2장 추가)
 """
 from __future__ import annotations
 
@@ -14,13 +18,36 @@ sys.path.insert(0, str(ROOT))
 
 from app import care, config  # noqa: E402
 
-SHOT_SRC = ROOT / "devtest" / "shots" / "blog_tab_test.jpg"
+SHOT_DIR = ROOT / "devtest" / "shots"
+SAMPLE_SHOTS = [SHOT_DIR / "two_1.jpg", SHOT_DIR / "two_2.jpg", SHOT_DIR / "two_3.jpg"]
+WORK = SHOT_DIR / "_multi"
 
 
-def fake_facts(hits: bool, shot: Path | None) -> dict:
-    shots = {}
-    if hits and shot and shot.exists():
-        shots["blog_1"] = str(shot)
+def sample_shot(n: int) -> Path | None:
+    """샘플 캡처를 돌려 쓰며 n장을 만든다(없으면 None)."""
+    have = [p for p in SAMPLE_SHOTS if p.exists()]
+    if not have:
+        return None
+    WORK.mkdir(parents=True, exist_ok=True)
+    dst = WORK / f"blog_{n}.jpg"
+    shutil.copy2(have[(n - 1) % len(have)], dst)
+    return dst
+
+
+def fake_facts(n_shots: int) -> dict:
+    """n_shots 만큼 20위권 노출 캡처가 있는 수집 데이터."""
+    hits, shots = [], {}
+    for i in range(1, n_shots + 1):
+        src = sample_shot(i)
+        key = f"blog_{i}" if src else ""
+        if src:
+            shots[key] = str(src)
+        hits.append({
+            "keyword": f"대구 독채펜션{i}" if i > 1 else "대구 독채펜션",
+            "rank": i, "title": f"대구 독채 펜션 여백, 옻골마을 200평 프라이빗 단체 {i}",
+            "author": "소소한행복:D", "url": f"https://blog.naver.com/bwowd/2245099{i:03d}",
+            "match_type": "공식 블로그", "shot_key": key, "checked": 20, "matched_count": 1,
+        })
     return {
         "input": {"business_name": "여백", "keyword": "대구 독채펜션", "homepage_url": ""},
         "place": {
@@ -44,12 +71,9 @@ def fake_facts(hits: bool, shot: Path | None) -> dict:
                 {"keyword": "대구 한옥펜션", "rank": 6, "booking_rank": 3, "monthly_volume": 880},
             ],
         },
-        "blog_exposure": [
-            {"keyword": "대구 독채펜션", "rank": 3 if hits else None,
-             "title": "대구 독채 펜션 여백, 옻골마을 200평 프라이빗 단체" if hits else "",
-             "author": "소소한행복:D" if hits else "", "url": "https://blog.naver.com/bwowd/224509962051" if hits else "",
-             "match_type": "공식 블로그" if hits else "", "shot_key": "blog_1" if hits else "",
-             "checked": 20, "matched_count": 1 if hits else 0},
+        "blog_exposure": hits if n_shots else [
+            {"keyword": "대구 독채펜션", "rank": None, "title": "", "author": "", "url": "",
+             "match_type": "", "shot_key": "", "checked": 20, "matched_count": 0},
             {"keyword": "대구 한옥펜션", "rank": None, "title": "", "author": "", "url": "",
              "match_type": "", "shot_key": "", "checked": 20, "matched_count": 0},
         ],
@@ -59,45 +83,44 @@ def fake_facts(hits: bool, shot: Path | None) -> dict:
 
 
 def main() -> int:
-    shot = SHOT_SRC if SHOT_SRC.exists() else None
     ok = True
+    cases = [(0, 4), (2, 5), (4, 6), (8, 7)]
+    reports = {}
+    for n_shots, want_pages in cases:
+        facts = fake_facts(n_shots)
+        report, warns = care.validate({}, facts)
+        pages = care.build_pages(facts, report, config.public_settings())
+        names = care.page_names(facts)
+        print(f"[캡처 {n_shots}장] pages={len(pages)} names={names} warns={warns}")
+        ok &= len(pages) == want_pages == len(names)
+        if n_shots:
+            ok &= "블로그탭" in care.build_prompt(facts, {})
+            ok &= bool(report["blog_comment"]) and "블로그탭" in report["kakao_message"]
+            ok &= f"{want_pages} / {want_pages}" in pages[-1]
+            # 캡처는 한 장도 빠지지 않는다
+            covered = sum(p.count("블로그탭 ") for p in pages if "블로그탭 " in p)
+            ok &= covered >= n_shots
+            if n_shots >= 4:
+                ok &= "블로그노출2" in " ".join(names)
+                ok &= "블로그탭 노출 코멘트" in pages[-2]      # 마지막 블로그 쪽에 코멘트
+        else:
+            ok &= "블로그탭" not in care.build_prompt(facts, {})
+            ok &= report["blog_comment"] == ""
+            ok &= all("블로그탭" not in p for p in pages)
+            ok &= "4 / 4" in pages[-1]
+        reports[n_shots] = (facts, report)
 
-    # ── 1) 20위권 노출 있음 → 5쪽
-    facts = fake_facts(True, shot)
-    report, warns = care.validate({}, facts)
-    pages = care.build_pages(facts, report, config.public_settings())
-    names = care.page_names(facts)
-    print("[노출 있음] pages:", len(pages), names, "| warns:", warns)
-    ok &= len(pages) == 5 and names == care.CARE_PAGE_NAMES
-    ok &= "블로그탭" in care.build_prompt(facts, {})
-    ok &= "블로그탭" in report["kakao_message"] and bool(report["blog_comment"])
-    ok &= "3위" in pages[3] and "네이버 블로그탭 상위 노출 현황" in pages[3]
-    ok &= "5 / 5" in pages[4] and "4 / 5" in pages[3]
-
-    # ── 2) 20위권 노출 없음 → 4쪽 + 블로그 언급 금지
-    facts2 = fake_facts(False, None)
-    report2, warns2 = care.validate({}, facts2)
-    pages2 = care.build_pages(facts2, report2, config.public_settings())
-    names2 = care.page_names(facts2)
-    prompt2 = care.build_prompt(facts2, {})
-    print("[노출 없음] pages:", len(pages2), names2, "| warns:", warns2)
-    ok &= len(pages2) == 4 and names2 == care.CARE_PAGE_NAMES_NO_BLOG
-    ok &= "블로그탭" not in prompt2
-    ok &= report2["blog_comment"] == ""
-    ok &= "블로그탭" not in report2["kakao_message"]
-    ok &= all("블로그탭" not in p for p in pages2)
-    ok &= "4 / 4" in pages2[3] and "3 / 4" in pages2[2]
-
-    # ── 3) 실제 PDF·PNG 생성 (두 경우)
-    for label, f, r in (("hits", facts, report), ("nohit", facts2, report2)):
-        meta = care.generate(f, r, config.public_settings())
-        print(f"[{label}] pdf:", bool(meta["pdf"]), "images:", [Path(p).name for p in meta["images"]],
-              "labels:", meta.get("page_labels"))
-        ok &= bool(meta["pdf"]) and len(meta["images"]) == (5 if label == "hits" else 4)
-        out = ROOT / "devtest" / "shots" / f"care_{label}_p_last.png"
-        if meta["images"]:
-            shutil.copy2(meta["images"][-1], out)
-        (ROOT / "devtest" / "shots" / f"care_{label}_meta.json").write_text(
+    # 실제 PDF·PNG 생성
+    for n_shots, want_pages in cases:
+        facts, report = reports[n_shots]
+        meta = care.generate(facts, report, config.public_settings())
+        labels = meta.get("page_labels") or []
+        print(f"[캡처 {n_shots}장] pdf={bool(meta['pdf'])} images={len(meta['images'])} labels={labels}")
+        ok &= bool(meta["pdf"]) and len(meta["images"]) == want_pages == len(labels)
+        for i, img in enumerate(meta["images"], 1):
+            dst = SHOT_DIR / f"care_multi{n_shots}_{i}.png"
+            shutil.copy2(img, dst)
+        (SHOT_DIR / f"care_multi{n_shots}_meta.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
 
     print("RESULT:", "OK" if ok else "FAIL")
