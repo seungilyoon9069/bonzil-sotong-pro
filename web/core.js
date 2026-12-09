@@ -309,8 +309,14 @@
     } catch (e) {
       App.toast('프로그램과 연결하지 못했습니다. 검은 창이 켜져 있는지 확인하고 새로고침해 주세요.', true);
     }
+    const isRankPopup = new URLSearchParams(location.search).get('popup') === 'rank';
+    if (isRankPopup) {
+      const navEl = $('#nav');
+      if (navEl) navEl.classList.add('hidden');
+      document.title = '순위 추적 · 소통달력 PRO';
+    }
     const hash = (location.hash || '').replace('#', '');
-    App.go(pagesInclude(hash) ? hash : 'home');
+    App.go(isRankPopup ? 'rank' : (pagesInclude(hash) ? hash : 'home'));
     startPolling();
   };
   function pagesInclude(t) { return ['home', 'calendar', 'secretary', 'diagnosis', 'care', 'rank', 'send', 'fee', 'contract'].includes(t); }
@@ -398,6 +404,14 @@
 
   /* ── 상단 버튼 ───────────────────────────────────────────── */
   $$('#nav button').forEach(b => b.onclick = () => {
+    if (b.dataset.tab === 'rank' && !new URLSearchParams(location.search).get('popup')) {
+      const w = window.open(`${location.pathname}?popup=rank#rank`, 'bonzilRankPopup', 'width=1180,height=860,resizable=yes,scrollbars=yes');
+      if (w) {
+        try { w.focus(); } catch (e) {}
+        return;
+      }
+      App.toast('팝업이 차단되어 현재 창에서 순위 추적을 엽니다.');
+    }
     App.go(b.dataset.tab);
     if (b.dataset.sub) {
       const subBtn = $(`#page-${b.dataset.tab} [data-sec="${b.dataset.sub}"], #page-${b.dataset.tab} .subtabs button[data-sub="${b.dataset.sub}"]`);
