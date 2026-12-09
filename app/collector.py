@@ -290,6 +290,12 @@ _SIDO_SHORT = {
 
 
 def _short_admin(tok: str) -> str:
+    if not tok:
+        return ""
+    if tok in _SIDO_SHORT:
+        return _SIDO_SHORT[tok]
+    if len(tok) <= 2:
+        return tok
     return re.sub(r"(특별자치시|특별자치도|광역시|특별시|시|군|구|도)$", "", tok) or tok
 
 
@@ -300,12 +306,16 @@ def _area_keywords(addr: str, cat: str) -> list[str]:
     sido = _SIDO_SHORT.get(toks[0], _short_admin(toks[0]))
     sigungu = toks[1] if len(toks) >= 2 else ""
     sigungu_short = _short_admin(sigungu) if sigungu else ""
+    if sigungu_short in ("동구", "서구", "남구", "북구", "중구") and sido:
+        sigungu_short = f"{sido} {sigungu_short}"
     eupmyeon = toks[2] if len(toks) >= 3 and toks[2].endswith(("읍", "면", "동")) else ""
     eupmyeon_short = re.sub(r"(읍|면|동)$", "", eupmyeon) if eupmyeon else ""
 
     regions: list[str] = []
     if sigungu_short in _AREA_ALIASES:
         regions.extend(_AREA_ALIASES[sigungu_short])
+    if sido and sido in ("서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "제주") and sido not in regions:
+        regions.append(sido)
     if sigungu_short and sigungu_short not in regions:
         regions.append(sigungu_short)
     if eupmyeon and eupmyeon not in regions:
