@@ -95,12 +95,13 @@ def _key_helper_exe() -> Path | None:
     return find_exe("StudioGeminiKey.exe")
 
 
-def read_studio_key() -> str:
+def read_studio_key(force: bool = False) -> str:
     global _KEY_FAILED_AT
     if "studio" in _KEY_CACHE:
         return _KEY_CACHE["studio"]
     # 키가 없을 때 GET 요청(health 등)마다 exe 를 다시 띄우지 않는다.
-    if _KEY_FAILED_AT and (time.time() - _KEY_FAILED_AT) < _KEY_FAIL_TTL:
+    # [키 불러오기]처럼 사용자가 직접 요청한 순간에는 force 로 바로 읽는다.
+    if not force and _KEY_FAILED_AT and (time.time() - _KEY_FAILED_AT) < _KEY_FAIL_TTL:
         return ""
     exe = _key_helper_exe()
     if not exe:

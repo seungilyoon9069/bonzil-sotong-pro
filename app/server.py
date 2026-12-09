@@ -725,7 +725,7 @@ class Handler(BaseHTTPRequestHandler):
                         "key": info, "studio": studio.status()})
             return
         if path == "/api/studio/key/import":
-            key = studio.read_studio_key()
+            key = studio.read_studio_key(force=True)
             self._json({"ok": True, "found": bool(key), "key": llm.key_info()})
             return
         if path == "/api/open":
