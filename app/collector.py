@@ -210,6 +210,18 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
                             log(f"   플레이스 {tab} 화면을 저장하지 못했습니다(접근 제한일 수 있음).")
                     except Exception as e:
                         log(f"   플레이스 {tab} 캡처 실패 · {type(e).__name__}")
+                # 블로그 리뷰 실시간 건수 확인 (/review/ugc)
+                try:
+                    ugc_txt = bs.text(f"https://m.place.naver.com/{ptype}/{pid}/review/ugc",
+                                      mobile=True, wait_ms=2500, click_text="블로그 리뷰")
+                    m_ugc = re.search(r"리뷰\s*([0-9,]+)", ugc_txt or "")
+                    if m_ugc:
+                        live_blog = to_int(m_ugc.group(1))
+                        if live_blog > to_int(place.get("review_blog_cafe")):
+                            place["review_blog_cafe"] = live_blog
+                            log(f"   블로그 리뷰 실시간 확인: {live_blog}건")
+                except Exception:
+                    pass
                 # 네이버 예약 화면
                 bid = (place.get("booking") or {}).get("business_id")
                 if bid:

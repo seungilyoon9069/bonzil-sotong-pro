@@ -183,7 +183,7 @@ class BrowserSession:
             self.log(f"화면 캡처 실패 · {url} · {type(e).__name__}")
             return False
 
-    def text(self, url: str, *, mobile: bool = False, wait_ms: int = 3500) -> str:
+    def text(self, url: str, *, mobile: bool = False, wait_ms: int = 3500, click_text: str = "") -> str:
         if not self.ok:
             return ""
         page = self.page if mobile else self.desktop
@@ -194,6 +194,14 @@ class BrowserSession:
             except Exception:
                 pass
             page.wait_for_timeout(wait_ms)
+            if click_text:
+                try:
+                    loc = page.get_by_text(click_text, exact=True)
+                    if loc.count():
+                        loc.first.click(timeout=4000)
+                        page.wait_for_timeout(1200)
+                except Exception:
+                    pass
             return page.inner_text("body", timeout=8000)
         except Exception as e:
             self.log(f"화면 글자 읽기 실패 · {url} · {type(e).__name__}")

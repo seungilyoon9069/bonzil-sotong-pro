@@ -195,7 +195,7 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
     author = settings.get("REPORT_AUTHOR") or "(주)본질을 더하다 · 윤승일 팀장"
     phone = settings.get("REPORT_PHONE") or "010-3982-0609"
     d_ko = date_ko()
-    fig = (facts.get("figure_files") or {}).get("place_main") or ""
+    fig = (facts.get("figure_files") or {}).get("home") or (facts.get("figure_files") or {}).get("place_main") or ""
 
     def footer(n: int) -> str:
         return (f'<div style="position:absolute;left:14mm;right:14mm;bottom:9mm;display:flex;justify-content:space-between;'
