@@ -92,6 +92,10 @@ def audit(report: dict, facts: dict, extra_texts: list[str] | None = None) -> tu
         return [], ""
     tn = norm(target)
     allowed = {tn}
+    # 이 업체의 대표키워드(예: '경주독채펜션')는 업체 이름처럼 보여도 다른 업체가 아니다.
+    for kw in (place.get("keywords") or []):
+        if isinstance(kw, str) and kw.strip():
+            allowed.add(norm(kw))
     for c in ((facts.get("competitors") or {}).get("top") or []):
         nm = c.get("name") if isinstance(c, dict) else c
         if nm:
