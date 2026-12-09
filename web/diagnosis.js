@@ -1,5 +1,5 @@
 /* ─────────────────────────────────────────────────────────────
-   diagnosis.js — 7쪽 진단 리포트 (기존 생성기 흐름 그대로)
+   diagnosis.js — 9쪽 진단 리포트 (기존 생성기 흐름 그대로)
    ───────────────────────────────────────────────────────────── */
 (function () {
   'use strict';
@@ -7,7 +7,7 @@
   const esc = App.util.escapeHtml;
   const state = App.state;
 
-  const PAGE_LABELS = ['1쪽 표지', '2쪽 점수표', '3쪽 경쟁 비교', '4쪽 문제점', '5쪽 AI 검색', '6쪽 수정 문안', '7쪽 체크리스트'];
+  const PAGE_LABELS = ['1쪽 표지', '2쪽 점수표', '3쪽 경쟁 비교', '4쪽 문제점', '5쪽 AI 검색', '6쪽 수정 문안', '7쪽 체크리스트', '8쪽 키워드순위', '9쪽 블로그노출'];
   const dg = { collectJob: null, facts: null, prompt: '', aiJob: null, reportJob: null, meta: null, timer: null };
 
   function api(path, opts) { return App.api(path, opts); }
@@ -211,7 +211,7 @@
   /* ── 3단계 ───────────────────────────────────────────────── */
   async function startReport() {
     if (!dg.collectJob) return;
-    showLog('7쪽 리포트 생성 중');
+    showLog('9쪽 리포트 생성 중');
     try {
       const { job } = await api('/api/diag/report', { method: 'POST', body: { job_id: dg.collectJob } });
       dg.reportJob = job;
@@ -228,7 +228,8 @@
     $('#dgOpenImages').textContent = `카톡용 이미지(${imgs.length}장) 폴더 열기`;
     $('#dgThumbs').innerHTML = imgs.map((p, i) => {
       const url = '/file?path=' + encodeURIComponent(p);
-      return `<a class="thumb" href="${url}" target="_blank" rel="noreferrer"><img src="${url}" alt="${PAGE_LABELS[i] || ''}"><div class="cap"><b>${PAGE_LABELS[i] || (i + 1) + '쪽'}</b><span class="muted">PNG</span></div></a>`;
+      const label = (m.page_labels && m.page_labels[i]) || PAGE_LABELS[i] || ((i + 1) + '쪽');
+      return `<a class="thumb" href="${url}" target="_blank" rel="noreferrer"><img src="${url}" alt="${label}"><div class="cap"><b>${label}</b><span class="muted">PNG</span></div></a>`;
     }).join('') || '<div class="muted">이미지를 만들지 못했습니다.</div>';
     const warn = (job.warnings && job.warnings.length)
       ? job.warnings.slice()

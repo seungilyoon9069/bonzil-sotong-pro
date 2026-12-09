@@ -49,6 +49,8 @@ RULES = """[작성 규칙 — 반드시 지킨다]
     실제 손님이 펜션을 고를 때 따지는 특징·시설 중심으로 5개를 채우도록 안내하고, copy_sets의 대표키워드 문안도 그 기준으로 작성한다.
 17. 노출 점수(① 노출)와 경쟁 분석은 단일 지역 키워드 하나만 보지 말고, '주변키워드_노출'에 수집된 시·도/군·구/읍·면/인근 관광지 키워드 전체의 노출 순위 분포를 함께 반영해 매긴다.
     넓은 지역(예: 인천 펜션)에서 순위 밖이더라도 핵심 상권(예: 강화도 펜션·화도면 펜션)에서 상위 노출되는지, 반대로 핵심 상권에서도 밀리는지 구분해 적는다.
+18. [블로그탭_노출]을 반드시 다룬다. 노출_건수가 0이면 "블로그탭 상위 20위 안에 노출된 글 없음"을 명확히 짚고, weaknesses·checklist에 블로그·체험단·기자단 콘텐츠 보강을 넣는다.
+    노출이 있으면 그 키워드와 순위를 그대로 인용한다. 확인하지 않은 것(수집 안 됨)을 확인한 것처럼 쓰지 않는다.
 """
 
 SCHEMA = """[출력 JSON 형식 — 키 이름을 그대로 쓴다]
@@ -95,6 +97,7 @@ SCHEMA = """[출력 JSON 형식 — 키 이름을 그대로 쓴다]
   "closing": {"title": "마지막 한 문장", "desc": "다음 약속"},
   "next_line": "2쪽 맨 아래 1문장",
   "homepage_verdict": "홈페이지 SEO·GEO·전환율 종합 1~2문장",
+  "blog_comment": "9쪽 블로그탭 노출 소견 2~3문장. 노출된 키워드·순위를 근거로 쓰고, 비어 있는 키워드와 블로그·체험단·기자단 보강 방향을 짚는다",
   "geo": {
     "lead": "5쪽 AI 검색 실측 안내 1문장",
     "verdict": "AI 검색에서 이 업체가 보이는지 2~3문장",
@@ -174,7 +177,28 @@ def facts_digest(facts: dict) -> dict:
         "AI검색_질의": geo.queries_for(f),
         "AI검색_실측": geo.engine_rows(f),
         "탈락단계_자동판정": geo.dropout(f),
+        "블로그탭_노출": blog_digest(f),
         "캡처": list((f.get("figure_files") or {}).keys()),
+    }
+
+
+def blog_digest(f: dict):
+    """프롬프트에 넣을 블로그탭(상위 20위) 노출 요약. 수집하지 않았으면 그 사실을 적는다."""
+    raw = (f or {}).get("blog_exposure")
+    if raw is None:
+        return "이번 수집에서 블로그탭(상위 20위) 확인을 실행하지 않았음"
+    rows = [b for b in raw if isinstance(b, dict)]
+    if not rows:
+        return "블로그탭 목록을 읽지 못했음(키워드 없음 또는 접근 제한) — 노출 여부 확인 안 됨"
+    hits = sorted([b for b in rows if b.get("rank")], key=lambda b: b.get("rank") or 9999)
+    miss = [b.get("keyword") for b in rows if not b.get("rank") and b.get("keyword")]
+    return {
+        "확인_키워드_수": len(rows),
+        "노출_건수": len(hits),
+        "노출": [{"키워드": b.get("keyword"), "순위": b.get("rank"), "글제목": (b.get("title") or "")[:60],
+                "블로그명": b.get("author") or "", "구분": b.get("match_type") or ""} for b in hits[:8]],
+        "미노출_키워드": miss[:8],
+        "목록_확인_여부": any((b.get("checked") or 0) for b in rows),
     }
 
 
@@ -196,8 +220,8 @@ def build_prompt(facts: dict, settings: dict) -> str:
     author = f"{settings.get('company','')} {settings.get('author_name','')} {settings.get('author_title','')}".strip()
     return f"""{SYSTEM_PERSONA}
 
-아래 수집 사실만 근거로 '{name}'의 네이버 플레이스·지도 채널 진단 리포트 7쪽을 작성한다.
-쪽 구성: 1 표지 / 2 점수·퍼널 / 3 경쟁·지도 / 4 화면 문제 / 5 홈페이지·AI 검색 / 6 복붙 문안 / 7 체크리스트.
+아래 수집 사실만 근거로 '{name}'의 네이버 플레이스·지도 채널 진단 리포트 9쪽을 작성한다.
+쪽 구성: 1 표지 / 2 점수·퍼널 / 3 경쟁·지도 / 4 화면 문제 / 5 홈페이지·AI 검색 / 6 복붙 문안 / 7 체크리스트 / 8 키워드별 순위 / 9 블로그탭 상위 20위 노출.
 작성자: {author}
 
 [수집 사실]
@@ -258,6 +282,9 @@ def validate(report: dict, facts: dict) -> tuple[dict, list[str]]:
         warns.append("복붙 문안이 4세트보다 적습니다.")
     if len(r.get("checklist") or []) < 7:
         warns.append("체크리스트가 7개보다 적습니다.")
+    blog_raw = (facts or {}).get("blog_exposure")
+    if blog_raw is not None and not str(r.get("blog_comment") or "").strip():
+        warns.append("블로그탭 노출 소견(blog_comment)이 비어 있습니다. 9쪽은 수집값으로 채웁니다.")
 
     # 민박 업종 자동 보정: 펜션 변경 권고를 누락하지 않도록 보강
     cat = ((facts or {}).get("place") or {}).get("category") or ""

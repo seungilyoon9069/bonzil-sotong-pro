@@ -1,7 +1,7 @@
-"""v2 리포트(7쪽) 템플릿.
+"""v2 리포트(9쪽) 템플릿.
 
 report_v2.html 의 디자인을 그대로 옮기고, 수집값·AI 진단 JSON 으로 채운다.
-AI가 일부 항목을 빠뜨려도 수집값으로 기본값을 채워 7쪽이 항상 만들어진다.
+AI가 일부 항목을 빠뜨려도 수집값으로 기본값을 채워 9쪽이 항상 만들어진다.
 """
 from __future__ import annotations
 
@@ -408,6 +408,59 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
         "order": order,
     }
 
+    # 8쪽 키워드 표 — 주변 키워드 노출(area_exposure)을 그대로 옮긴다.
+    kw_rows = []
+    for e in (comp.get("area_exposure") or []):
+        if not isinstance(e, dict) or not str(e.get("keyword") or "").strip():
+            continue
+        kw_rows.append({
+            "keyword": str(e.get("keyword")).strip(),
+            "monthly_volume": e.get("monthly_volume") or 0,
+            "rank": e.get("rank"),
+            "booking_rank": e.get("booking_rank"),
+        })
+
+    # 9쪽 블로그탭 노출 — 예전 진단 JSON에는 blog_exposure가 없을 수 있으므로 0건으로 처리한다.
+    blog_raw = [b for b in (facts.get("blog_exposure") or []) if isinstance(b, dict)]
+    blog_rows = []
+    for b in blog_raw:
+        key = b.get("shot_key") or ""
+        blog_rows.append({
+            "keyword": str(b.get("keyword") or "").strip(),
+            "rank": b.get("rank") or 0,
+            "title": clamp(b.get("title") or "", 80),
+            "author": str(b.get("author") or "").strip(),
+            "match_type": str(b.get("match_type") or "").strip(),
+            "image": ((figures.get(key) or {}).get("file") or (shots or {}).get(key, "")) if key else "",
+        })
+    blog_hits = sorted([r for r in blog_rows if r["rank"]], key=lambda r: r["rank"])
+    blog_miss = [r for r in blog_rows if not r["rank"]]
+    blog_figs = [r for r in blog_hits if r["image"]]
+    blog_kw_list = [r["keyword"] for r in blog_rows if r["keyword"]][:8]
+    if not blog_kw_list:  # 블로그탭을 확인하지 못한 수집 — 확인 대상 키워드만 보여 준다.
+        for e in (comp.get("area_exposure") or []):
+            k = str((e or {}).get("keyword") or "").strip() if isinstance(e, dict) else ""
+            if k and k not in blog_kw_list:
+                blog_kw_list.append(k)
+        if not blog_kw_list:
+            for k in _list(place.get("keywords"), 8):
+                k = str(k).strip()
+                if k and k not in blog_kw_list:
+                    blog_kw_list.append(k)
+        blog_kw_list = blog_kw_list[:8]
+    blog_block = {
+        "has_data": bool(blog_raw),
+        "checked": any((b.get("checked") or 0) for b in blog_raw),
+        "checked_keywords": len([r for r in blog_rows if r["keyword"]]),
+        "hit_count": len(blog_hits),
+        "hits": blog_hits[:8],
+        "misses": [r["keyword"] for r in blog_miss if r["keyword"]][:8],
+        "figures": [{"file": r["image"], "keyword": r["keyword"], "rank": r["rank"]} for r in blog_figs[:4]],
+        "fig_more": max(0, len(blog_figs) - 4),
+        "keywords": blog_kw_list,
+        "comment": clamp(str(r.get("blog_comment") or ""), 260),
+    }
+
     author = f"{settings.get('company', '(주)본질을 더하다')} {settings.get('author_name', '')} {settings.get('author_title', '')}".strip()
     report_date = inp.get("collected_at_text") or date_ko()
 
@@ -470,6 +523,8 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
             "footnote": r.get("copy_footnote") or "문안은 대표님 말투에 맞춰 다듬어 쓰셔도 됩니다.",
         },
         "geo": geo_block,
+        "keywords": {"rows": kw_rows[:14]},
+        "blog": blog_block,
         "check": {
             "lead": r.get("check_lead") or "아래 항목은 대표님이 직접 하실 수 있는 것과 개발자·관리업체에 넘길 것을 나눴습니다.",
             "items": checklist,
@@ -627,6 +682,19 @@ CSS = """
   .owner { display: inline-block; border-radius: 1.2mm; padding: 0.2mm 1.5mm; font-size: 6.8pt; font-weight: 700; margin-left: 1.6mm; vertical-align: 0.4mm; white-space: nowrap; }
   .owner.self { background: #EAF4EE; color: #1F6B4A; }
   .owner.dev { background: #F1F1F7; color: #4B4B78; }
+
+  .blogstat { display: inline-block; border-radius: 1.6mm; padding: 1.6mm 3.2mm; font-size: 9pt; font-weight: 700; white-space: nowrap; }
+  .blogstat.ok { background: #FDF4F2; color: #A5352A; border: 0.6pt solid #E7C6C1; }
+  .blogstat.bad { background: #FBEdea; color: #A5352A; border: 0.6pt solid #E3B6AE; }
+  .blogstat b { font-size: 10.5pt; }
+  .rkb { display: inline-block; border-radius: 1.2mm; padding: 0.3mm 1.9mm; font-size: 7.6pt; font-weight: 700; white-space: nowrap; }
+  .rkb.hot { background: #C0392B; color: #fff; }
+  .rkb.mid { background: #FDF0ED; color: #A5352A; border: 0.5pt solid #E3B6AE; }
+  .rkb.low { background: #F1F3F6; color: #4A5462; }
+  table.blogtbl th, table.blogtbl td { padding: 1.7mm 2.2mm; }
+  .blogcap { font-size: 7.6pt; font-weight: 700; color: #A5352A; background: #FDF4F2;
+    border: 0.5pt solid #E7C6C1; border-radius: 1.8mm 1.8mm 0 0; padding: 1.4mm 2.2mm;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 """
 
 
@@ -635,7 +703,9 @@ def _runhead(d, page_no, total=7):
             f'<span>{esc(d["meta"]["company"])}</span></div>')
 
 
-def _footer(d, page_no, total=7):
+def _footer(d, page_no, total=None):
+    if not total:
+        total = (d.get("meta") or {}).get("total_pages") or 9
     return (f'<div class="footer"><span>{esc(d["meta"]["name"])} 진단 리포트</span>'
             f'<span>{page_no} / {total}</span></div>')
 
@@ -812,7 +882,7 @@ def page_geo(d):
     return f"""
 <div class="page">
   {_runhead(d, 5)}
-  <div class="sechead"><span class="secnum">5</span><h2>{esc(g["home_title"])}</h2></div>
+  <div class="sechead"><span class="secnum">4</span><h2>{esc(g["home_title"])}</h2></div>
   <p class="lead" style="margin-bottom:2.6mm;">{rich(g["lead"])}</p>
   <table class="grid geo">
     <tr><th style="width:30mm;">항목</th><th>확인한 값</th><th style="width:16mm;" class="c">판정</th></tr>
@@ -940,33 +1010,198 @@ def page_check(d):
 
 # ---------------------------------------------------------------- 8쪽 키워드별 검색량 · 노출 순위
 def page_keywords(d):
-    exp = ((d.get("facts") or {}).get("competitors") or {}).get("area_exposure") or []
     rows = ""
-    for e in exp:
+    kws = (d.get("keywords") or {}).get("rows") or []
+    in100 = len([e for e in kws if e.get("rank") and e.get("rank") <= 100])
+    book20 = len([e for e in kws if e.get("booking_rank") and e.get("booking_rank") <= 20])
+    for e in kws:
         kw = esc(e.get("keyword") or "")
         vol = e.get("monthly_volume") or 0
         vol_t = f"{fmt_int(vol)}건" if vol else "-"
         rk = e.get("rank")
-        rk_t = f"<b>{rk}위</b>" if rk else "<span class=\"muted\">100위 밖</span>"
+        rk_t = (f"<b>{rk}위</b>" if rk and rk <= 100 else '<span class="muted">100위 밖</span>')
         brk = e.get("booking_rank")
-        brk_t = f"<b style=\"color:#0f766e\">{brk}위</b>" if brk else "<span class=\"muted\">-</span>"
-        rows += f"<tr><td class=\"k\"><b>{kw}</b></td><td>{vol_t}</td><td>{rk_t}</td><td>{brk_t}</td></tr>"
+        brk_t = (f'<b style="color:#0F766E">{brk}위</b>' if brk else '<span class="muted">-</span>')
+        rows += (f"<tr><td class='b'>{kw}</td><td>{vol_t}</td>"
+                 f"<td>{rk_t}</td><td>{brk_t}</td></tr>")
     if not rows:
-        rows = "<tr><td colspan=\"4\" class=\"muted\">수집된 키워드 순위 정보가 없습니다.</td></tr>"
-    return f"""<div class="page">
-  <div class="phead"><span class="pnum">8</span><h2>키워드별 월간 검색량 · 노출 순위</h2></div>
-  <p class="lead">지역과 업체 특징을 조합한 주요 검색어에서 플레이스 순위와 실시간예약 순위를 확인했습니다.</p>
-  <table class="tbl">
-    <thead><tr><th class="k">검색 키워드</th><th>월간 검색량</th><th>플레이스 순위</th><th>실시간예약 순위</th></tr></thead>
-    <tbody>{rows}</tbody>
+        rows = ("<tr><td colspan='4' class='muted'>수집된 주변 키워드 순위가 없습니다. "
+                "순위 추적에서 키워드를 추가하면 다음 진단부터 함께 반영됩니다.</td></tr>")
+    stats = ""
+    if kws:
+        cards = [("확인한 키워드", f"{len(kws)}개", "지역+특징 조합"),
+                 ("플레이스 100위 안", f"{in100}개", f"100위 밖 {len(kws) - in100}개"),
+                 ("실시간예약 20위 안", f"{book20}개", "네이버 예약 노출")]
+        cells = "".join(
+            f'<div style="flex:1;border:0.5pt solid #E1E6ED;border-radius:2mm;padding:3mm 3.6mm;background:#FBFCFD;">'
+            f'<div style="font-size:7.8pt;color:#6B7686;font-weight:600;">{esc(t)}</div>'
+            f'<div style="font-size:15pt;font-weight:700;color:#19395E;line-height:1.2;margin:0.8mm 0;">{esc(v)}</div>'
+            f'<div style="font-size:7.6pt;color:#8A94A3;">{esc(sub)}</div></div>'
+            for t, v, sub in cards)
+        stats = f'<div style="display:flex;gap:3mm;margin-top:3.6mm;">{cells}</div>'
+    return f"""
+<div class="page">
+  {_runhead(d, 8)}
+  <div class="sechead"><span class="secnum">7</span><h2>키워드별 월간 검색량 · 노출 순위</h2></div>
+  <p class="lead" style="margin-bottom:3mm;">지역과 업체 특징을 조합한 주요 검색어에서 플레이스 순위와 실시간예약 순위를 확인했습니다. 월간 검색량이 큰 키워드부터 보시면 됩니다.</p>
+  <table class="grid" style="font-size:8.6pt;">
+    <tr><th style="width:52mm;">검색 키워드</th><th class="c" style="width:28mm;">월간 검색량</th>
+      <th class="c" style="width:28mm;">플레이스 순위</th><th class="c" style="width:32mm;">실시간예약 순위</th></tr>
+    {rows}
   </table>
+  {stats}
+  <div class="notebox blue" style="margin-top:3.4mm;"><b>보는 법</b> — 플레이스 순위는 검색 결과에서 이 업체가 몇 번째에 뜨는지, 실시간예약 순위는 네이버 예약 탭에서의 순서입니다. 9쪽에서는 같은 키워드로 <b>블로그탭</b> 상위 20위 안에 업체 글이 있는지 확인했습니다.</div>
   {_footer(d, 8)}
 </div>"""
 
 
+# ---------------------------------------------------------------- 9쪽 블로그탭 노출
+def _blog_rank(rk) -> str:
+    cls = "hot" if rk <= 3 else ("mid" if rk <= 10 else "low")
+    return f'<span class="rkb {cls}">{rk}위</span>'
+
+
+def page_blog(d):
+    b = d.get("blog") or {}
+    n = int(b.get("hit_count") or 0)
+    checked_n = int(b.get("checked_keywords") or 0)
+    miss = b.get("misses") or []
+    figs = b.get("figures") or []
+    comment = b.get("comment") or ""
+
+    if n:
+        badge = '<span class="blogstat ok">주요 키워드 블로그탭(상위 20위) 노출 <b>%d건</b></span>' % n
+        sub = f"확인한 {max(checked_n, n, len(b.get('keywords') or []))}개 키워드 중 {n}개에서 상위 20위 안에 노출되었습니다."
+        hits = b.get("hits") or []
+        shown = hits if (not figs and len(hits) <= 8) else hits[:6]   # 캡처가 있으면 표는 6줄까지만
+        rows = ""
+        for h in shown:
+            title = esc(h.get("title") or "") or '<span class="muted">제목 확인 안 됨</span>'
+            who = esc(h.get("author") or "")
+            kind = esc(h.get("match_type") or "-")
+            rows += (f"<tr><td class='b'>{esc(h.get('keyword'))}</td><td class='c'>{_blog_rank(h.get('rank'))}</td>"
+                     f"<td>{kind}</td><td>{title}" + (f"<div class='muted'>{who}</div>" if who else "") + "</td></tr>")
+        table = ("<table class=\"grid blogtbl\" style=\"font-size:8.1pt;\">"
+                 "<tr><th style=\"width:40mm;\">검색 키워드</th><th class=\"c\" style=\"width:22mm;\">블로그탭 순위</th>"
+                 "<th style=\"width:24mm;\">구분</th><th>노출 글 제목 · 블로그명</th></tr>" + rows + "</table>")
+        if len(hits) > len(shown):
+            table += (f'<div style="font-size:7.8pt;color:#8A94A3;margin-top:1.4mm;">이 외 {len(hits) - len(shown)}개 키워드에서도 '
+                      f'20위 안 노출을 확인했습니다.</div>')
+        fig_html = ""
+        if figs:
+            img_h = (36 if comment else 40) if len(figs) >= 3 else 46   # 캡처·소견이 많으면 줄여 한 쪽에 담는다
+            cells = ""
+            for f in figs:
+                cells += (f'<figure style="width:86mm;margin:0;">'
+                          f'<div class="blogcap">🔴 {esc(f["keyword"])} · 블로그탭 {f["rank"]}위</div>'
+                          f'<img src="{esc(f["file"])}" alt="블로그탭 강조 캡처" style="display:block;width:100%;height:{img_h}mm;'
+                          f'object-fit:cover;object-position:top center;border:0.5pt solid #E1E6ED;border-top:none;"></figure>')
+            fig_html = (f'<div style="display:flex;flex-wrap:wrap;gap:3.2mm;margin-top:3.2mm;justify-content:center;">{cells}</div>')
+            if b.get("fig_more"):
+                fig_html += (f'<div style="font-size:7.6pt;color:#8A94A3;margin-top:1.4mm;text-align:center;">'
+                             f'나머지 {b["fig_more"]}건의 노출 화면은 함께 전달한 캡처 이미지에 담았습니다.</div>')
+        else:
+            fig_html = ('<div class="notebox" style="margin-top:3.4mm;">이번 수집에서는 블로그탭 강조 화면을 저장하지 못했습니다. '
+                        '키워드·순위는 검색 결과로 확인한 값입니다.</div>')
+        lines = []
+        hit_txt = " · ".join(f"'{esc(h.get('keyword'))}' {h.get('rank')}위" for h in hits[:4])
+        lines.append(f"<li><b>잘 잡힌 키워드</b> — {hit_txt}에서 업체 관련 글이 20위 안에 노출됩니다.</li>")
+        if miss:
+            miss_txt = ", ".join(f"'{esc(k)}'" for k in miss[:6])
+            lines.append(f"<li><b>비어 있는 키워드</b> — {miss_txt}. 플레이스에는 잡혀도 블로그탭에 읽을 글이 없는 자리입니다.</li>")
+        if not comment:   # AI 소견이 있으면 방향은 그쪽에서 말하므로 겹치지 않게 뺀다
+            lines.append("<li><b>다음 단계</b> — 이 키워드에 맞춘 블로그 글과 체험단·기자단 후기를 붙이면 검색 유입이 플레이스 밖으로 넓어집니다.</li>")
+        comment_html = ('<div class="notebox" style="margin-top:2.8mm;"><b>진단 소견</b><ul class="plain" style="margin-top:1.2mm;font-size:8.2pt;">'
+                        + "".join(lines) + "</ul>"
+                        + (f'<div style="margin-top:1.6mm;">{rich(comment)}</div>' if comment else "")
+                        + "</div>")
+    else:
+        badge = '<span class="blogstat bad">주요 키워드 블로그탭(상위 20위) 노출 <b>0건</b> (확인 안 됨)</span>'
+        if b.get("has_data"):
+            sub = "이번에 확인한 키워드 전부에서 업체 관련 글이 상위 20위 안에 없었습니다. 블로그·체험단·기자단으로 채울 자리가 그만큼 남아 있습니다."
+        else:
+            sub = "이번 수집에는 블로그탭 20위 확인 결과가 없습니다. 아래 키워드로 확인해 보면 이 자리에 실제 순위가 들어갑니다."
+        rows = ""
+        for k in (b.get("keywords") or [])[:8]:
+            verdict = ('<span class="muted">20위 내 없음</span>' if b.get("has_data")
+                       else '<span class="muted">확인 안 됨</span>')
+            rows += f"<tr><td class='b'>{esc(k)}</td><td class='c'>{verdict}</td></tr>"
+        if not rows:
+            rows = "<tr><td colspan='2' class='muted'>확인할 키워드가 없습니다. 대표 키워드를 먼저 정해 주세요.</td></tr>"
+        head_kw = "확인한 검색 키워드" if b.get("has_data") else "확인 대상 검색 키워드"
+        table = ("<table class=\"grid\" style=\"font-size:8.4pt;\">"
+                 f"<tr><th style=\"width:78mm;\">{head_kw}</th><th class=\"c\">블로그탭 상위 20위</th></tr>"
+                 + rows + "</table>")
+        fig_html = ""
+        comment_html = f"""
+  <div style="display:flex;gap:4mm;margin-top:4mm;">
+    <div class="notebox" style="flex:1;"><b>왜 블로그탭을 보나</b>
+      <ul class="plain" style="margin-top:1.4mm;font-size:8.1pt;">
+        <li>손님은 플레이스만 보고 정하지 않습니다. 지역 검색 후 블로그탭에서 실제 후기·시설 사진을 읽고 비교합니다.</li>
+        <li>블로그탭 20위 안에 글이 없으면 검색 유입이 플레이스 한 곳에만 묶여, 플레이스 순위가 흔들리면 예약도 같이 줄어듭니다.</li>
+        <li>체험단·기자단 글이 없으면 경쟁 펜션과 비교할 재료가 적어 보여, 같은 조건이면 먼저 고르게 됩니다.</li>
+      </ul>
+    </div>
+    <div class="notebox blue" style="flex:1;"><b>보강 방향</b>
+      <ul class="plain" style="margin-top:1.4mm;font-size:8.1pt;">
+        <li>대표 키워드에 맞춘 블로그 글을 월 2~4건씩 꾸준히 발행합니다. 제목에 지역과 특징(독채·풀빌라·온수풀)을 함께 넣습니다.</li>
+        <li>체험단·기자단을 붙여 상위 20위 안에 실제 후기를 올립니다. 후기 글은 사진과 시설 설명을 플레이스와 같게 맞춥니다.</li>
+        <li>글마다 예약 링크와 전화 문의를 넣어, 블로그에서 들어온 손님이 바로 문의로 이어지게 합니다.</li>
+      </ul>
+    </div>
+  </div>
+  {f'<div class="notebox" style="margin-top:3.4mm;"><b>진단 소견</b> — {rich(comment)}</div>' if comment else ''}
+  <div style="margin-top:4.2mm;border-top:0.8pt solid #C9D2DE;padding-top:3.2mm;">
+    <div style="font-size:9.4pt;font-weight:700;margin-bottom:2mm;"> 블로그탭을 채우는 순서</div>
+    <div style="display:flex;gap:3mm;">
+      <div style="flex:1;border:0.5pt solid #E1E6ED;border-radius:2mm;padding:2.8mm 3.2mm;background:#FBFCFD;">
+        <div style="font-size:7.6pt;font-weight:700;color:#C0392B;">STEP 1 · 3일</div>
+        <div style="font-size:8.4pt;font-weight:700;margin:0.6mm 0;">대표 키워드 정리</div>
+        <div style="font-size:7.8pt;color:#4A5462;line-height:1.5;">지역과 특징을 섞은 검색어 5개를 정해 표로 함께 확인합니다.</div>
+      </div>
+      <div style="flex:1;border:0.5pt solid #E1E6ED;border-radius:2mm;padding:2.8mm 3.2mm;background:#FBFCFD;">
+        <div style="font-size:7.6pt;font-weight:700;color:#C0392B;">STEP 2 · 2주</div>
+        <div style="font-size:8.4pt;font-weight:700;margin:0.6mm 0;">체험단·기자단 방문 촬영</div>
+        <div style="font-size:7.8pt;color:#4A5462;line-height:1.5;">실제 방문 후기를 사진과 함께 발행합니다. 시설 실사진만 씁니다.</div>
+      </div>
+      <div style="flex:1;border:0.5pt solid #E1E6ED;border-radius:2mm;padding:2.8mm 3.2mm;background:#FBFCFD;">
+        <div style="font-size:7.6pt;font-weight:700;color:#C0392B;">STEP 3 · 발행 후</div>
+        <div style="font-size:8.4pt;font-weight:700;margin:0.6mm 0;">블로그탭 20위 확인</div>
+        <div style="font-size:7.8pt;color:#4A5462;line-height:1.5;">같은 키워드로 다시 확인해 순위를 숫자로 보여 드립니다.</div>
+      </div>
+    </div>
+  </div>
+  <div class="closing" style="margin-top:5mm;">
+    <div class="t">블로그탭은 손님이 예약 전에 마지막으로 비교하는 자리입니다</div>
+    <div class="d">20위 안에 읽을 글이 생기면 플레이스에서 들어온 손님도 다른 펜션으로 빠지지 않습니다.<br>다음 진단에 이 자리에 순위가 들어오도록 함께 채우겠습니다. {esc(d["meta"]["author"])} · {esc(d["meta"]["author_phone"])}</div>
+  </div>"""
+    if b.get("has_data"):
+        lead = ("플레이스 검색과 별도로, 손님이 같은 키워드로 네이버 <b>블로그탭</b>을 열었을 때 "
+                "대표님 업체 글이 상위 20위 안에 있는지 확인했습니다.")
+    else:
+        lead = ("플레이스 검색과 별도로, 손님이 같은 키워드로 네이버 <b>블로그탭</b>을 열었을 때 "
+                "대표님 업체 글이 20위 안에 보이는지 함께 챙겨야 하는 항목입니다.")
+    return f"""
+<div class="page">
+  {_runhead(d, 9)}
+  <div class="sechead"><span class="secnum">8</span><h2>네이버 블로그탭 상위 20위 노출 현황</h2></div>
+  <p class="lead" style="margin-bottom:2.6mm;">{lead}</p>
+  <div style="display:flex;align-items:center;gap:4mm;margin-bottom:3mm;">{badge}<span style="font-size:8.4pt;color:#4A5462;">{sub}</span></div>
+  {table}
+  {fig_html}
+  {comment_html}
+  {_footer(d, 9)}
+</div>"""
+
+
+_PAGE_BUILDERS = [page_cover, page_score, page_compare, page_issues, page_geo,
+                  page_copy, page_check, page_keywords, page_blog]
+
+
 def build_pages(d: dict) -> list[str]:
-    return [page_cover(d), page_score(d), page_compare(d), page_issues(d),
-            page_geo(d), page_copy(d), page_check(d), page_keywords(d)]
+    # 푸터의 총 쪽수는 쪽 구성을 만드는 곳 한 곳에서 정한다(쪽이 늘어도 어긋나지 않게).
+    d.setdefault("meta", {})["total_pages"] = len(_PAGE_BUILDERS)
+    return [build(d) for build in _PAGE_BUILDERS]
 
 
 def build_document(pages: list[str], title: str) -> str:

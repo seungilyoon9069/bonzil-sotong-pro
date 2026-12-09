@@ -9,7 +9,7 @@ from . import browser, config, template
 from .util import date_short, now, safe_filename
 
 PAGE_NAMES = ["1쪽_표지", "2쪽_점수표", "3쪽_경쟁비교", "4쪽_문제점",
-              "5쪽_AI검색", "6쪽_문안", "7쪽_체크리스트", "8쪽_키워드순위"]
+              "5쪽_AI검색", "6쪽_문안", "7쪽_체크리스트", "8쪽_키워드순위", "9쪽_블로그노출"]
 
 
 def _copy_assets(facts: dict, outdir: Path) -> dict:
@@ -62,7 +62,8 @@ def generate(facts: dict, report: dict, settings: dict, log=print) -> dict:
         single_paths.append(p)
 
     pdf_path = config.OUTPUT / f"{fname}_진단리포트.pdf"
-    png_paths = [outdir / f"{PAGE_NAMES[i]}.png" for i in range(len(pages))]
+    png_paths = [outdir / f"{(PAGE_NAMES[i] if i < len(PAGE_NAMES) else str(i + 1) + '쪽')}.png"
+                 for i in range(len(pages))]
     log("PDF·이미지 생성 중 (Edge/Chrome 사용)")
     result = browser.render(html_path, pdf_path, png_paths, log=log, page_html_paths=single_paths)
     for p in single_paths:
@@ -82,6 +83,7 @@ def generate(facts: dict, report: dict, settings: dict, log=print) -> dict:
         "pdf_name": pdf_path.name,
         "images": [str(p) for p in png_paths if p.exists()],
         "image_folder": str(outdir),
+        "page_labels": [n.replace("_", " ") for n in PAGE_NAMES[:len(pages)]],
         "html": str(html_path),
         "render_mode": result["mode"],
         "errors": result["errors"],

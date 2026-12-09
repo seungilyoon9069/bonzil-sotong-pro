@@ -1,6 +1,6 @@
 """진단 리포트 생성기(기존 build/diagnosis-pc)를 소통달력 PRO 안으로 옮긴 API.
 
-수집 → AI 진단 → 7쪽 PDF·PNG 흐름과 검증 규칙은 기존 프로그램 그대로다.
+수집 → AI 진단 → 9쪽 PDF·PNG 흐름과 검증 규칙은 기존 프로그램 그대로다.
 바뀐 것은 서버를 따로 띄우지 않고 이 앱의 한 포트(3458)에서 같이 돈다는 점뿐이다.
 """
 from __future__ import annotations
@@ -145,7 +145,7 @@ def start_report(job_id: str, facts_override=None, report_override=None) -> dict
     job["warnings"] = list((src or {}).get("warnings") or [])
 
     def work():
-        job_log(job, "7쪽 리포트를 만듭니다.")
+        job_log(job, f"{len(report_mod.PAGE_NAMES)}쪽 리포트를 만듭니다.")
         meta = report_mod.generate(facts, rep, config.public_settings(), log=lambda m: job_log(job, m))
         if not meta.get("pdf"):
             job_log(job, "PDF 생성에 실패했습니다. Edge/Chrome 설치 상태를 확인해 주세요.")
@@ -249,7 +249,7 @@ def recent_reports(limit: int = 20) -> list[dict]:
             "folder": str(d),
             "when": _dt.datetime.fromtimestamp(d.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
             "pdf": pdf if pdf and Path(pdf).exists() else "",
-            "images": [str(p) for p in images if p.name.startswith(("1쪽", "2쪽", "3쪽", "4쪽", "5쪽", "6쪽", "7쪽", "8쪽"))],
+            "images": [str(p) for p in images if p.name.startswith(("1쪽", "2쪽", "3쪽", "4쪽", "5쪽", "6쪽", "7쪽", "8쪽", "9쪽"))],
             "html": str(d / "report.html") if (d / "report.html").exists() else "",
             "has_report": bool(res.exists()),
         })

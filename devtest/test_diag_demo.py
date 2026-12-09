@@ -1,4 +1,4 @@
-"""진단 리포트 통합 테스트: 샘플 데이터로 7쪽 PDF·PNG 를 만든다.
+"""진단 리포트 통합 테스트: 샘플 데이터로 9쪽 PDF·PNG 를 만든다.
 
 실행: python3 devtest/test_diag_demo.py
 """
@@ -62,8 +62,8 @@ def main():
     for p in imgs:
         print("  ", p.name, p.stat().st_size if p.exists() else "MISSING")
     assert pdf.exists() and pdf.stat().st_size > 20000, "PDF 생성 실패"
-    assert len(imgs) == 7 and all(p.exists() and p.stat().st_size > 20000 for p in imgs), "PNG 7장 실패"
-    print("7쪽 PDF·PNG 통과 ·", meta.get("folder"))
+    assert len(imgs) == 9 and all(p.exists() and p.stat().st_size > 20000 for p in imgs), "PNG 9장 실패"
+    print("9쪽 PDF·PNG 통과 ·", meta.get("folder"))
     httpd.shutdown()
 
 
