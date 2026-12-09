@@ -81,7 +81,7 @@ def build_prompt(facts: dict, settings: dict) -> str:
     {{"title": "다음 달 운영 포인트 2", "desc": "부드러운 제안 1~2문장", "timing": "다음 달"}},
     {{"title": "다음 달 운영 포인트 3", "desc": "부드러운 제안 1~2문장", "timing": "상시 관리"}}
   ],
-  "kakao_message": "대표님께 리포트 이미지와 함께 카톡으로 바로 보낼 수 있는 정중하고 담백한 안내 인사말 (200~320자, 서명 포함)"
+  "kakao_message": "대표님께 리포트 이미지와 함께 카톡으로 바로 복사·전달할 수 있는 완성본 문안. 모바일 카톡에서 읽기 쉽게 문단을 나누고(빈 줄 1줄), [1. 인사 및 이번 달 핵심 요약] → [2. 현재 잘 유지되고 있는 점(수치·키워드 근거)] → [3. 보완 포인트 및 앞으로의 운영 방향(구체적 실행 계획 2~3가지)] → [4. 마무리 인사·서명] 순서로 작성할 것. 과장·이모티콘·느낌표 남발 금지, '숙소'라는 단어 대신 업체명/펜션/풀빌라/캠핑장 등 업종 표현 사용. 450~700자."
 }}"""
 
 
@@ -101,6 +101,23 @@ def validate(obj: dict, facts: dict) -> tuple[dict, list[str]]:
     has_bk = bool(p.get("has_booking") or p.get("booking_url"))
     has_tk = bool(p.get("has_talktalk"))
 
+    next_actions = obj.get("next_actions") if isinstance(obj.get("next_actions"), list) and obj["next_actions"] else [
+        {"title": "시즌 맞춤 대표 사진 · 소식 갱신", "desc": "다가오는 계절 분위기에 맞춰 대표 사진 순서와 새소식을 가볍게 업데이트하면 클릭률 유지에 도움이 됩니다.", "timing": "이번 달"},
+        {"title": "체험단 · 방문자 리뷰 흐름 유지", "desc": "최근 방문 후기가 꾸준히 쌓이도록 리뷰 안내를 이어가면 상위 노출 유지에 유리합니다.", "timing": "다음 달"},
+        {"title": "세부 특징 키워드 노출 확대", "desc": "월간 검색량이 받쳐주는 세부 특징 키워드를 중심으로 순위 추적을 이어가겠습니다.", "timing": "상시 관리"},
+    ]
+    default_kakao = (
+        f"안녕하세요, 대표님. 본질을 더하다 윤승일 팀장입니다.\n\n"
+        f"{name} 플레이스 정기 관리 점검 결과와 함께 앞으로의 운영 방향 정리해 전달드립니다.\n\n"
+        f"[현재 잘 유지되고 있는 부분]\n"
+        f"- {kw_txt} 중심으로 기본 정보와 플레이스 세팅이 안정적으로 유지되고 있습니다.\n"
+        f"- 방문자 리뷰 {rv}건, 블로그 리뷰 {rb}건, 등록 사진 {ph}장이 확보되어 있어 고객 신뢰 기반이 탄탄합니다.\n\n"
+        f"[보완 포인트 및 앞으로의 방향]\n"
+        f"- {next_actions[0]['title']}: {next_actions[0]['desc']}\n"
+        f"- {next_actions[1]['title']}: {next_actions[1]['desc']}\n\n"
+        f"함께 보내드리는 리포트 이미지에서 키워드별 검색량과 순위도 한눈에 확인하실 수 있습니다. "
+        f"다음 달 운영에도 위 방향대로 꼼꼼히 반영해 두겠습니다. 보시고 의견 있으시면 편하게 말씀 주세요."
+    )
     out = {
         "headline": str(obj.get("headline") or f"{name} 플레이스 기본 세팅과 노출이 안정적으로 유지되고 있습니다.")[:80],
         "status_badge": str(obj.get("status_badge") or "정기 관리 정상")[:24],
@@ -118,12 +135,8 @@ def validate(obj: dict, facts: dict) -> tuple[dict, list[str]]:
             {"item": "주변 키워드 노출 관리", "status": "정상 유지", "note": "지역·특징 조합 키워드 순위를 주기적으로 모니터링하고 있습니다."},
         ],
         "keyword_comment": str(obj.get("keyword_comment") or "주요 지역 및 특징 키워드별로 월간 검색량과 현재 노출 순위를 함께 점검했습니다. 유입이 꾸준한 키워드는 유지하고, 검색량 대비 추가 상승 여력이 있는 키워드는 다음 달 운영에 반영하겠습니다."),
-        "next_actions": obj.get("next_actions") if isinstance(obj.get("next_actions"), list) and obj["next_actions"] else [
-            {"title": "시즌 맞춤 대표 사진 · 소식 갱신", "desc": "다가오는 계절 분위기에 맞춰 대표 사진 순서와 새소식을 가볍게 업데이트하면 클릭률 유지에 도움이 됩니다.", "timing": "이번 달"},
-            {"title": "체험단 · 방문자 리뷰 흐름 유지", "desc": "최근 방문 후기가 꾸준히 쌓이도록 리뷰 안내를 이어가면 상위 노출 유지에 유리합니다.", "timing": "다음 달"},
-            {"title": "세부 특징 키워드 노출 확대", "desc": "월간 검색량이 받쳐주는 세부 특징 키워드를 중심으로 순위 추적을 이어가겠습니다.", "timing": "상시 관리"},
-        ],
-        "kakao_message": str(obj.get("kakao_message") or f"안녕하세요, 대표님. 본질을 더하다 윤승일 팀장입니다.\n\n{name} 플레이스 정기 관리 점검 리포트 정리해 전달드립니다. 현재 기본 세팅과 주요 키워드 노출이 안정적으로 유지되고 있으며, 이번 달 점검 내용과 다음 달 챙길 포인트까지 함께 담았습니다.\n\n편하실 때 확인해 보시고 궁금한 점 있으시면 언제든 말씀 주세요."),
+        "next_actions": next_actions,
+        "kakao_message": str(obj.get("kakao_message") or default_kakao),
     }
     return out, warns
 

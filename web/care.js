@@ -248,11 +248,16 @@
         <div class="recent-item">
           <div><b>${esc(m.name || '관리 리포트')}</b> <span class="muted">${esc(m.date || '')}</span></div>
           <div class="btn-row">
+            ${m.kakao_message ? `<button type="button" class="ghost small" data-kakao="${esc(m.folder)}">카톡 멘트</button>` : ''}
             ${m.pdf ? `<button type="button" class="ghost small" data-open="${esc(m.pdf)}">PDF</button>` : ''}
             <button type="button" class="ghost small" data-open="${esc(m.folder)}">폴더</button>
             <button type="button" class="ghost small danger" data-del="${esc(m.folder)}">삭제</button>
           </div>
         </div>`).join('');
+      box.querySelectorAll('button[data-kakao]').forEach(b => b.addEventListener('click', () => {
+        const found = items.find(x => x.folder === b.dataset.kakao);
+        if (found) showResult(found);
+      }));
       box.querySelectorAll('button[data-open]').forEach(b => b.addEventListener('click', () => openPath(b.dataset.open)));
       box.querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', async () => {
         if (!confirm('이 관리 리포트를 삭제할까요?')) return;
