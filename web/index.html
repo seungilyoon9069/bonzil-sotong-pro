@@ -1036,7 +1036,7 @@
         <section class="set-sec">
           <h3>Gemini 연결</h3>
           <div class="memo-state" id="setKeyState">—</div>
-          <div class="input-row"><input id="setKey" type="password" placeholder="AI Studio 키 (AIza...)"><button type="button" class="ghost" id="setKeySave">키 저장</button><button type="button" class="ghost" id="setKeyImport">기존 소통달력 키 확인</button></div>
+          <div class="input-row"><input id="setKey" type="text" autocomplete="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="AI Studio 키 (AIza...)"><button type="button" class="ghost" id="setKeySave">키 저장</button><button type="button" class="ghost" id="setKeyImport">기존 소통달력 키 확인</button></div>
           <label class="stack">브리핑 모델<input id="setModel" placeholder="gemini-2.5-flash"></label>
         </section>
         <section class="set-sec">
@@ -1044,8 +1044,8 @@
           <div class="memo-state" id="setNaverAdState">—</div>
           <div class="form-grid">
             <label>Customer ID<input id="setNaverAdCid" placeholder="예: 1234567"></label>
-            <label>API Key (액세스 라이선스)<input id="setNaverAdKey" type="password" placeholder="비워 두면 기존 유지"></label>
-            <label class="span2">Secret Key<input id="setNaverAdSec" type="password" placeholder="비워 두면 기존 유지"></label>
+            <label>API Key (액세스 라이선스)<input id="setNaverAdKey" type="text" autocomplete="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="비워 두면 기존 유지"></label>
+            <label class="span2">Secret Key<input id="setNaverAdSec" type="text" autocomplete="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="비워 두면 기존 유지"></label>
           </div>
           <div style="margin-top:8px"><button type="button" class="ghost" id="setNaverAdSave">검색광고 키 저장</button></div>
         </section>
