@@ -69,9 +69,24 @@
 
   function poll(jobId, onDone, onFail) {
     clearInterval(dg.timer);
+    let misses = 0;
     dg.timer = setInterval(async () => {
       let job;
-      try { job = await api('/api/diag/job/' + jobId); } catch (e) { return; }
+      try {
+        job = await api('/api/diag/job/' + jobId);
+        misses = 0;
+      } catch (e) {
+        // 프로그램을 다시 켜면 작업 목록이 사라져 404가 계속 온다. 그때는 폴링을 멈춘다.
+        if (e.status === 404 && ++misses >= 5) {
+          clearInterval(dg.timer);
+          $('#diagSpinner').className = 'spinner err';
+          $('#diagLogState').textContent = '중단';
+          $('#diagLogTitle').textContent = '진행 상황을 찾지 못했습니다';
+          App.toast('프로그램이 다시 시작되어 진행 상황이 사라졌습니다. 1단계 수집부터 다시 실행해 주세요.', true);
+          onFail && onFail({ error: '작업 정보를 찾지 못했습니다. 수집부터 다시 실행해 주세요.' });
+        }
+        return;
+      }
       renderJob(job);
       if (job.status === 'done') { clearInterval(dg.timer); onDone(job); }
       else if (job.status === 'error') { clearInterval(dg.timer); onFail && onFail(job); }
@@ -215,7 +230,9 @@
       const url = '/file?path=' + encodeURIComponent(p);
       return `<a class="thumb" href="${url}" target="_blank" rel="noreferrer"><img src="${url}" alt="${PAGE_LABELS[i] || ''}"><div class="cap"><b>${PAGE_LABELS[i] || (i + 1) + '쪽'}</b><span class="muted">PNG</span></div></a>`;
     }).join('') || '<div class="muted">이미지를 만들지 못했습니다.</div>';
-    const warn = (job.log || []).filter(l => l.includes('확인 · ')).map(l => l.replace(/^.*확인 · /, ''));
+    const warn = (job.warnings && job.warnings.length)
+      ? job.warnings.slice()
+      : (job.log || []).filter(l => l.includes('확인 · ')).map(l => l.replace(/^.*확인 · /, ''));
     const box = $('#dgWarnBox');
     if (warn.length) {
       box.classList.remove('hidden');
@@ -361,7 +378,7 @@
         await api('/api/diag/delete', { method: 'POST', body: { folder: it.folder } });
         if (dg.meta && dg.meta.folder === it.folder) {
           dg.meta = null;
-          $('#diagResultCard').classList.add('hidden');
+          $('#diagStep3').classList.add('hidden');
         }
         App.toast(it.name + ' 리포트 삭제 완료');
         loadRecent();

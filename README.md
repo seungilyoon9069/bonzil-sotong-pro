@@ -37,7 +37,7 @@
 | `web/analyze.js` | 기존 `analyze()` 파서 1:1 이식(브라우저에서 직접 실행) |
 | `web/zz.js` | 짱구 캐릭터(0~12단계 스프라이트) · 계약 원장 · 짱구 비서 모달 |
 | `web/alerts.js` | 재통·오늘 할 일 알림 (Notification API + 화면 배너 + 소리) |
-| `web/contract.js` · `web/contract-hwp.js` · `web/contract-templates.js` | 계약서 화면(양식 등록·미리보기·원장) · 기본 HWP 양식(3·6·12개월) · 요약 PNG |
+| `web/contract.js` · `web/contract-hwp.js` | 계약서 화면(양식 등록·미리보기·원장) · HWP 미리보기 · 요약 PNG |
 | `assets/zz/` | 캐릭터 스프라이트(기존 소통달력 내장 시트에서 추출) + manifest |
 | `web/core.js` … | SPA 모듈 (홈·달력·짱구비서·진단·발송·수수료·설정) |
 

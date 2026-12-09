@@ -315,8 +315,21 @@
   };
   function pagesInclude(t) { return ['home', 'calendar', 'secretary', 'diagnosis', 'care', 'rank', 'send', 'fee', 'contract'].includes(t); }
 
+  function refreshPages() {
+    Object.values(App.state.pages).forEach(p => { if (p.refresh) { try { p.refresh(); } catch (e) { console.error(e); } } });
+  }
+
   function startPolling() {
     setInterval(async () => {
+      // 자정이 지나면 '오늘'을 새 날짜로 바꾸고 화면을 다시 그린다.
+      const today = isoToday();
+      if (today !== App.state.today) {
+        App.state.today = today;
+        App.loadSkipped();
+        App.renderChrome();
+        refreshPages();
+        if (App.state.pages.home && App.state.pages.home.render) { try { App.state.pages.home.render(); } catch (e) { } }
+      }
       if (!App.state.memo || !App.state.memo.connected) return;
       if (!App.canAutoRefresh()) return;
       try {
@@ -327,7 +340,9 @@
           return;
         }
         if (m.mtime !== App.state.memo.mtime || m.size !== App.state.memo.size) {
-          await App.loadMemo(true);
+          // 메모가 밖에서 바뀌면 내용만 갱신하면 화면이 그대로다. 다시 그리고 목록도 새로 읽는다.
+          const info = await App.loadMemo(true);
+          if (info && info.connected) refreshPages();
         }
       } catch (e) { /* 조용히 */ }
     }, 4000);

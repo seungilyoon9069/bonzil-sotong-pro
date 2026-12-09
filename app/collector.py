@@ -148,7 +148,7 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     if kakao.get("found"):
         log(f"   카카오맵 등록됨 · 리뷰 {kakao.get('reviews')}건 · 전화 {'있음' if kakao.get('phone') else '없음'}")
     else:
-        log("   카카오맵에서 같은 이름의 장소를 찾지 못했습니다.")
+        log("   " + (kakao.get("note") or "카카오맵에서 같은 이름의 장소를 찾지 못했습니다."))
 
     log("5/7 · 공식 홈페이지 확인" if (homepage or place.get("homepage")) else "5/7 · 공식 홈페이지 없음(건너뜀)")
     site = {}

@@ -29,7 +29,7 @@ REQUIRED = [
     "app/template.py", "app/lodging_texts.json", "app/kakao-reply-manual.md",
     "web/index.html", "web/analyze.js", "web/core.js", "web/home.js", "web/calendar.js",
     "web/secretary.js", "web/diagnosis.js", "web/send.js", "web/fee.js", "web/settings.js",
-    "web/zz.js", "web/alerts.js", "web/contract.js", "web/contract-hwp.js", "web/contract-templates.js",
+    "web/zz.js", "web/alerts.js", "web/contract.js", "web/contract-hwp.js",
     "web/style.css", "assets/zz/manifest.json", "devtest/test_hwp_fill.py",
     "samples/gyeongju_facts.json", "samples/gyeongju_report.json",
     "assets/fonts/Pretendard-Regular.woff2",

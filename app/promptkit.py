@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import geo
+from . import geo, identity
 from .util import clamp
 
 SYSTEM_PERSONA = """너는 네이버 플레이스·지도 채널 진단을 쓰는 15년차 숙박업 마케팅 실무자다.
@@ -213,6 +213,8 @@ def validate(report: dict, facts: dict) -> tuple[dict, list[str]]:
     """AI 결과를 최소한으로 보정하고, 사람이 확인할 경고를 돌려준다."""
     warns: list[str] = []
     r = dict(report or {})
+    # 다른 업체 결과가 섞였는지 먼저 본다(업체명이 명백히 다르면 ValueError).
+    warns.extend(identity.check(r, facts))
     score = r.get("score") or {}
     rows = [x for x in (r.get("funnel") or []) if isinstance(x, dict)]
 

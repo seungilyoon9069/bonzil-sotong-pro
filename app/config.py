@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -127,12 +128,18 @@ def as_int(key: str, default: int) -> int:
         return default
 
 
+def _env_value(v) -> str:
+    """.env 한 줄에 들어갈 수 있게 정리한다(값에 줄바꿈이 있으면 다른 키가 끊기게 된다)."""
+    return re.sub(r"[\r\n]+", " ", "" if v is None else str(v)).strip()
+
+
 def update(changes: dict) -> dict:
     """바꿀 값만 .env에 다시 쓴다. 기존 주석과 순서는 최대한 보존한다."""
     global _cache
     with _lock:
         current = load(reload=True)
-        current.update({k: ("" if v is None else str(v)) for k, v in changes.items()})
+        changes = {k: _env_value(v) for k, v in (changes or {}).items()}
+        current.update(changes)
 
         lines: list[str] = []
         if ENV_PATH.exists():

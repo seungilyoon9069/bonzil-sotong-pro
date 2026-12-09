@@ -67,9 +67,24 @@
 
   function poll(jobId, onDone, onFail) {
     clearInterval(cr.timer);
+    let misses = 0;
     cr.timer = setInterval(async () => {
       let job;
-      try { job = await api('/api/diag/job/' + jobId); } catch (e) { return; }
+      try {
+        job = await api('/api/diag/job/' + jobId);
+        misses = 0;
+      } catch (e) {
+        // 프로그램을 다시 켜면 작업 목록이 사라져 404가 계속 온다. 그때는 폴링을 멈춘다.
+        if (e.status === 404 && ++misses >= 5) {
+          clearInterval(cr.timer);
+          $('#careSpinner').className = 'spinner err';
+          $('#careLogState').textContent = '중단';
+          $('#careLogTitle').textContent = '진행 상황을 찾지 못했습니다';
+          App.toast('프로그램이 다시 시작되어 진행 상황이 사라졌습니다. 1단계 수집부터 다시 실행해 주세요.', true);
+          onFail && onFail({ error: '작업 정보를 찾지 못했습니다. 수집부터 다시 실행해 주세요.' });
+        }
+        return;
+      }
       renderJob(job);
       if (job.status === 'done') { clearInterval(cr.timer); onDone(job); }
       else if (job.status === 'error') { clearInterval(cr.timer); onFail && onFail(job); }
@@ -175,11 +190,11 @@
         body: { job_id: cr.collectJob },
       });
       cr.reportJob = job;
-      poll(job, j => showResult(j.result || {}), null);
+      poll(job, j => showResult(j.result || {}, j.warnings || []), null);
     } catch (e) { App.toast(e.message, true); }
   }
 
-  function showResult(meta) {
+  function showResult(meta, warns) {
     cr.meta = meta;
     $('#careStep3').classList.remove('hidden');
     $('#crResultName').textContent = `${meta.name || '관리 업체'} · ${meta.date || ''}`;
@@ -197,9 +212,10 @@
       $('#crKakaoBox').classList.add('hidden');
     }
     const wb = $('#crWarnBox');
-    if (meta.errors && meta.errors.length) {
+    const lines = [...(warns || []), ...((meta.errors || []) || [])];
+    if (lines.length) {
       wb.classList.remove('hidden');
-      wb.textContent = meta.errors.join('\n');
+      wb.textContent = lines.join('\n');
     } else {
       wb.classList.add('hidden');
     }

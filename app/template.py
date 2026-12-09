@@ -216,7 +216,7 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
     rank_c = []
     for c in comps[:3]:
         rk = c.get("rank")
-        rank_c.append(f"{rk}위" if rk else f"<span class=\"muted\">상위 {depth}곳 밖</span>")
+        rank_c.append(f"{rk}위" if rk else f"~~상위 {depth}곳 밖~~")
     row("검색 순위", [rank_t] + rank_c)
 
     area_exp = comp.get("area_exposure") or []
@@ -266,7 +266,7 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
                 parts.append("홈페이지 연결됨")
             k_missing = " · ".join(parts)
         else:
-            k_missing = kakao.get("error") or "카카오맵에서 같은 이름의 장소를 찾지 못했습니다."
+            k_missing = kakao.get("error") or kakao.get("note") or "카카오맵에서 같은 이름의 장소를 찾지 못했습니다."
         map_rows.append({"channel": "카카오맵", "status": k_status, "missing": k_missing})
 
         if google.get("found"):

@@ -10,7 +10,7 @@ import json
 import shutil
 from pathlib import Path
 
-from . import browser, config, template
+from . import browser, config, identity, template
 from .util import date_ko, date_short, fmt_int, now, safe_filename, to_int
 
 CARE_PAGE_NAMES = ["1쪽_표지", "2쪽_세팅점검", "3쪽_키워드노출", "4쪽_운영제안"]
@@ -97,6 +97,12 @@ def validate(obj: dict, facts: dict) -> tuple[dict, list[str]]:
 
     p = facts.get("place") or {}
     name = p.get("name") or (facts.get("input") or {}).get("business_name") or "업체"
+    # 다른 업체 결과가 섞였는지 먼저 본다(업체명이 명백히 다르면 ValueError).
+    extra = [str(obj.get(k) or "") for k in ("headline", "keyword_comment", "kakao_message")]
+    for h in (obj.get("highlights") or []):
+        if isinstance(h, dict):
+            extra += [str(h.get("title") or ""), str(h.get("desc") or "")]
+    warns.extend(identity.check(obj, facts, extra_texts=extra))
     kws = p.get("keywords") or []
     kw_txt = ", ".join(kws[:5]) if kws else "핵심 특징 키워드"
     rv = to_int(p.get("review_visitor"))
@@ -252,20 +258,44 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
         rk = e.get("rank")
         rk_t = f"<b style='color:#0f766e'>{rk}위</b>" if rk and rk <= 20 else (f"<b>{rk}위</b>" if rk else "<span class='muted'>-</span>")
         brk = e.get("booking_rank")
-        brk_t = f"<b style='color:#0f766e'>{brk}위</b>" if brk else "<span class='muted'>-</span>"
+        if not has_bk:
+            brk_t = "<span class='muted'>미사용</span>"
+        elif brk:
+            brk_t = f"<b style='color:#0f766e'>{brk}위</b>" if brk <= 20 else f"<b>{brk}위</b>"
+        else:
+            brk_t = "<span class='muted'>순위권 밖</span>"
         kw_rows += f"<tr><td class='b'>{kw}</td><td>{vol_t}</td><td>{rk_t}</td><td>{brk_t}</td></tr>"
     if not kw_rows:
         kw_rows = "<tr><td colspan='4' class='muted'>수집된 키워드 순위 데이터가 아직 없습니다. 순위 추적 탭에서 키워드를 추가하면 함께 반영됩니다.</td></tr>"
+    # 실시간 예약(네이버 예약) 사용 여부에 따라 3쪽 안내를 바꿔 쓴다.
+    bk_box = ""
+    bk_note = ""
+    if has_bk:
+        ranked = [e for e in exp if e.get("booking_rank")]
+        if ranked:
+            best = min(ranked, key=lambda e: e.get("booking_rank") or 9999)
+            bk_note = (f"실시간 예약 탭에서는 '{best.get('keyword') or ''}' 기준 "
+                       f"{best.get('booking_rank')}위에 노출되고 있습니다.")
+        else:
+            bk_note = "실시간 예약 탭 노출은 아직 순위권 밖입니다. 객실·요금 정보를 채우면 함께 올라갈 수 있습니다."
+    else:
+        bk_box = ('<div style="margin-top:3mm;padding:3mm 4mm;border-radius:9px;background:#fffbeb;'
+                  'border:1px solid #fde68a;font-size:8.6pt;line-height:1.5;color:#92400e;font-weight:600;">'
+                  '💡 네이버 예약(실시간 예약) 미사용 — 연결 시 실시간 예약 탭 노출로 유입·전환 확대를 권장합니다.</div>')
+    comment = report.get("keyword_comment", "")
+    if bk_note:
+        comment = (comment + " " + bk_note).strip() if comment else bk_note
     p3 = f"""<div class="page">
   <div class="sechead"><span class="secnum" style="background:#0f766e;">3</span><h2>키워드별 월간 검색량 · 노출 순위</h2></div>
   <p class="lead">지역과 업체 특징을 조합한 주요 검색어에서 현재 노출 위치와 검색 수요를 확인했습니다.</p>
+  {bk_box}
   <table class="grid" style="margin-top:3mm;">
     <thead><tr><th>검색 키워드</th><th>월간 검색량</th><th>플레이스 순위</th><th>실시간예약 순위</th></tr></thead>
     <tbody>{kw_rows}</tbody>
   </table>
   <div style="margin-top:4mm;padding:3.8mm 4.2mm;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;">
     <div style="font-size:8.8pt;font-weight:700;color:#15803d;margin-bottom:1.2mm;">노출 흐름 코멘트</div>
-    <div style="font-size:8.8pt;line-height:1.55;color:#1e293b;">{template.rich(report.get('keyword_comment',''))}</div>
+    <div style="font-size:8.8pt;line-height:1.55;color:#1e293b;">{template.rich(comment)}</div>
   </div>
   {footer(3)}
 </div>"""

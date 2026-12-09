@@ -160,7 +160,8 @@ def desktop_candidates() -> list[Path]:
     # 실제 바탕화면 경로(레지스트리/셸)
     if os.name == "nt":
         try:
-            import ctypes.wintypes as wt
+            import ctypes
+
             buf = ctypes.create_unicode_buffer(260)
             if ctypes.windll.shell32.SHGetFolderPathW(None, 0x0010, None, 0, buf) == 0 and buf.value:
                 out.insert(0, Path(buf.value))
@@ -379,11 +380,16 @@ def _run_queue(exe: Path, mode: str, payload, *, timeout: int) -> dict:
     watchdog.cancel()
     code = PROC.returncode
     PROC = None
+    # stop 파일은 지우기 전에 먼저 확인한다(지운 뒤에는 중단인지 알 수 없다).
+    stopped = stop.exists() or latest.get("state") == "stopped"
     for p in (inp, stop):
-        p.unlink(missing_ok=True)
+        try:
+            p.unlink(missing_ok=True)
+        except Exception:
+            pass
     if latest.get("state") == "error":
         raise SendError(latest.get("message") or "발송 도구가 오류로 끝났습니다.")
-    if stop.exists() or latest.get("state") == "stopped":
+    if stopped:
         latest["state"] = "stopped"
     elif latest.get("state") in ("done", "sending") or code == 0:
         latest["state"] = "done"
@@ -507,9 +513,18 @@ def start_materials(payload: dict) -> dict:
 
     def work():
         _log(f"{len(items)}개 항목을 순서대로 보냅니다." + (f" (건너뜀: {', '.join(missing)})" if missing else ""))
-        if not payload.get("room"):
+        room = (payload.get("room") or "").strip()
+        if room:
+            _log(f"채팅방 '{room}' 을(를) 찾습니다.")
+        else:
             _log("2초 안에 보낼 카카오톡 채팅방을 클릭해 주세요.")
-        return _run_queue(exe, "lodging", items, timeout=1800)
+        # 채팅방 이름이 있으면 exe 에 같이 넘긴다(없으면 예전처럼 목록만 넘긴다).
+        out = {"items": items, "room": room} if room else items
+        result = _run_queue(exe, "lodging", out, timeout=1800)
+        if room and not result:
+            raise SendError("이 발송 도구는 채팅방 자동 선택을 지원하지 않는 것 같습니다. "
+                            "[채팅방] 칸을 비우고 다시 시작하면 2초 안에 카톡방을 클릭하는 방식으로 보냅니다.")
+        return result
 
     return _bg("materials", work)
 
@@ -524,6 +539,8 @@ def copy_text(number: int, text: str) -> dict:
 
 
 def copy_images(number: int, root: str) -> dict:
+    if busy():
+        raise SendError("다른 발송이 끝난 뒤 다시 시도해 주세요.")
     scanned = scan_root(root, _overrides(root))
     files = (scanned.get("paths") or {}).get(str(number)) or []
     if not files:

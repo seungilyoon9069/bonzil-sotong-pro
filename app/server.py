@@ -76,6 +76,33 @@ def _inside(p: Path, root: Path) -> bool:
         return False
 
 
+def open_roots() -> list[Path]:
+    """화면에서 폴더·파일을 열어도 되는 기본 자리(output·data·backups·web·assets).
+
+    사진 자료 폴더와 연결한 메모 위치처럼 사용자가 직접 고른 자리만 더한다.
+    """
+    roots = [config.OUTPUT, config.DATA, config.BACKUPS, config.WEB_DIR, config.ASSETS]
+    try:
+        state = config.read_state()
+    except Exception:
+        state = {}
+    extra = [state.get("materials_root")]
+    extra += list((state.get("materials_slots") or {}).values())
+    extra.append(config.get("MEMO_PATH").strip() or state.get("memo_path") or "")
+    for raw in extra:
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        p = Path(s)
+        roots.append(p.parent if p.suffix else p)
+    return [r for r in roots if r]
+
+
+def open_allowed(p: Path) -> bool:
+    """열기 요청이 허용된 자리 안에 있는지."""
+    return any(_inside(p, r) for r in open_roots())
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = f"SotongPro/{config.VERSION}"
     protocol_version = "HTTP/1.1"
@@ -251,6 +278,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/send/progress":
             self._json({"ok": True, "job": kakao.job_state()})
+            return
+        if path == "/api/send/materials/photo":
+            # 25칸 미리보기 썸네일(img src)은 GET 으로 온다.
+            try:
+                number = int((query.get("number") or ["0"])[0] or 0)
+                index = int((query.get("i") or ["0"])[0] or 0)
+            except ValueError:
+                self._err("사진 번호가 올바르지 않습니다.")
+                return
+            files = kakao.slot_files(number)
+            if not files or index < 0 or index >= len(files):
+                self._err("사진이 없습니다.", 404)
+                return
+            p = Path(files[index])
+            if not p.is_file():
+                self._err("사진이 없습니다.", 404)
+                return
+            self._file(p)
             return
         if path == "/api/diag/health":
             self._json({"ok": True, "version": config.VERSION, "settings": config.public_settings(),
@@ -620,23 +665,6 @@ class Handler(BaseHTTPRequestHandler):
                         "folders": scanned.get("folders", {}),
                         "auto": bool(not body.get("root") and root)})
             return
-        if path == "/api/send/materials/photo":
-            number = int((query.get("number") or ["0"])[0] or 0)
-            index = int((query.get("i") or ["0"])[0] or 0)
-            files = kakao.slot_files(number)
-            if not files or index >= len(files):
-                self._err("사진이 없습니다.", 404)
-                return
-            p = Path(files[index])
-            ctype = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
-            data = p.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "max-age=60")
-            self.end_headers()
-            self.wfile.write(data)
-            return
         if path == "/api/send/materials/slot-folder":
             self._json({"ok": True, **kakao.set_slot_folder(int(body.get("number") or 0),
                                                          str(body.get("path") or ""))})
@@ -663,8 +691,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/send/reveal":
             if body.get("path"):
-                studio.reveal(str(body["path"]))
-                self._json({"ok": True})
+                p = Path(str(body["path"]))
+                if not p.exists():
+                    self._err("폴더를 찾지 못했습니다.")
+                    return
+                if not open_allowed(p):
+                    self._err("허용되지 않은 경로입니다.", 403)
+                    return
+                studio.reveal(str(p))
+                self._json({"ok": True, "opened": str(p)})
                 return
             self._json(kakao.reveal_slot(int(body.get("number") or 0), body.get("root") or ""))
             return
@@ -699,12 +734,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._err("열 경로가 없습니다.")
                 return
             p = Path(target)
-            if not (_inside(p, config.OUTPUT) or _inside(p, config.DATA) or _inside(p, config.BACKUPS)
-                    or _inside(p, config.ROOT)):
+            if not p.exists():
+                self._err("파일을 찾지 못했습니다.")
+                return
+            if not open_allowed(p):
                 self._err("허용되지 않은 경로입니다.", 403)
                 return
-            ok = studio.reveal(target) if p.is_file() else studio.reveal(target)
-            self._json({"ok": bool(ok), "opened": target})
+            ok = studio.reveal(str(p))
+            self._json({"ok": bool(ok), "opened": str(p)})
             return
         if path == "/api/briefing/reveal":
             target = str(body.get("path") or "")
@@ -806,18 +843,25 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "job": job["id"]})
             return
         if path == "/api/diag/open":
-            src = diag.JOBS.get(body.get("job_id") or "")
-            meta = (src or {}).get("result") or {}
-            if not meta:
-                self._err("아직 결과가 없습니다.")
-                return
-            target = body.get("target") or "images"
-            p = {"pdf": meta.get("pdf"), "images": meta.get("image_folder"),
-                 "html": meta.get("html"), "folder": meta.get("folder")}.get(target)
-            if not p or not Path(p).exists():
+            if body.get("path"):
+                p = Path(str(body["path"]))
+            else:
+                src = diag.JOBS.get(body.get("job_id") or "")
+                meta = (src or {}).get("result") or {}
+                if not meta:
+                    self._err("아직 결과가 없습니다.")
+                    return
+                target = body.get("target") or "images"
+                found = {"pdf": meta.get("pdf"), "images": meta.get("image_folder"),
+                         "html": meta.get("html"), "folder": meta.get("folder")}.get(target)
+                p = Path(found) if found else None
+            if not p or not p.exists():
                 self._err("파일이 아직 없습니다.")
                 return
-            diag.browser.open_path(Path(p))
+            if not open_allowed(p):
+                self._err("허용되지 않은 경로입니다.", 403)
+                return
+            diag.browser.open_path(p)
             self._json({"ok": True, "opened": str(p)})
             return
         self._err("없는 주소입니다.", 404)

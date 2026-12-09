@@ -58,6 +58,10 @@ def run_bg(job: dict, fn) -> None:
         except ai.AIError as e:
             job_log(job, f"AI 실패 · {e}")
             job_fail(job, str(e))
+        except ValueError as e:
+            # 다른 업체 결과를 붙여넣은 경우처럼 사용자가 바로 알아야 하는 안내
+            job_log(job, f"중단 · {e}")
+            job_fail(job, str(e))
         except Exception as e:
             job_log(job, f"예상치 못한 오류 · {type(e).__name__}: {e}")
             job_log(job, traceback.format_exc(limit=3).splitlines()[-1])
@@ -137,6 +141,8 @@ def start_report(job_id: str, facts_override=None, report_override=None) -> dict
     if not rep:
         raise ValueError("진단 결과가 없습니다. 2단계 AI 진단이나 붙여넣기를 먼저 해 주세요.")
     job = new_job("report", source_job=job_id)
+    # AI 단계에서 나온 경고를 리포트 화면에서도 볼 수 있게 넘긴다.
+    job["warnings"] = list((src or {}).get("warnings") or [])
 
     def work():
         job_log(job, "7쪽 리포트를 만듭니다.")
@@ -382,6 +388,7 @@ def start_care_report(job_id: str) -> dict:
     if not rep:
         raise ValueError("관리 점검 결과가 없습니다. 2단계 AI 점검 또는 붙여넣기를 먼저 해 주세요.")
     job = new_job("report", source_job=job_id)
+    job["warnings"] = list((src or {}).get("warnings") or [])
 
     def work():
         job_log(job, "4쪽 관리 점검 리포트를 만듭니다.")

@@ -16,6 +16,8 @@ from . import config
 IS_WINDOWS = os.name == "nt"
 _DIALOG_LOCK = threading.Lock()
 _KEY_CACHE: dict[str, str] = {}
+_KEY_FAILED_AT = 0.0
+_KEY_FAIL_TTL = 60.0   # exe 를 못 읽었을 때 60초 동안은 다시 실행하지 않는다
 
 EXE_NAMES = {
     "KakaoBatchSender.exe": "카톡 자동 발송기",
@@ -94,10 +96,15 @@ def _key_helper_exe() -> Path | None:
 
 
 def read_studio_key() -> str:
+    global _KEY_FAILED_AT
     if "studio" in _KEY_CACHE:
         return _KEY_CACHE["studio"]
+    # 키가 없을 때 GET 요청(health 등)마다 exe 를 다시 띄우지 않는다.
+    if _KEY_FAILED_AT and (time.time() - _KEY_FAILED_AT) < _KEY_FAIL_TTL:
+        return ""
     exe = _key_helper_exe()
     if not exe:
+        _KEY_FAILED_AT = time.time()
         return ""
     env = {k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"}
     try:
@@ -107,14 +114,18 @@ def read_studio_key() -> str:
         )
         key = proc.stdout.decode("utf-8", "replace").strip()
     except Exception:
+        _KEY_FAILED_AT = time.time()
         return ""
     if proc.returncode == 0 and 8 <= len(key) <= 512 and "\n" not in key:
         _KEY_CACHE["studio"] = key
+        _KEY_FAILED_AT = 0.0
         return key
+    _KEY_FAILED_AT = time.time()
     return ""
 
 
 def save_studio_key(key: str) -> bool:
+    global _KEY_FAILED_AT
     exe = _key_helper_exe()
     if not exe:
         return False
@@ -130,6 +141,9 @@ def save_studio_key(key: str) -> bool:
         ok = False
     if ok:
         _KEY_CACHE["studio"] = key.strip()
+        _KEY_FAILED_AT = 0.0
+    else:
+        _KEY_FAILED_AT = time.time()
     return ok
 
 
@@ -145,6 +159,12 @@ def gemini_key() -> tuple[str, str]:
 
 
 # ---------------------------------------------------------------- 다이얼로그
+def _ps_lit(s) -> str:
+    """PowerShell 작은따옴표 문자열 — 따옴표는 두 번 써서 이스케이프한다."""
+    text = str(s if s is not None else "").replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    return "'" + text.replace("'", "''") + "'"
+
+
 def _run_ps(script: str, timeout: int = 300) -> str:
     exe = "powershell.exe"
     kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if IS_WINDOWS else {}
@@ -165,7 +185,7 @@ def pick_file(title: str = "원본 메모(.txt) 선택", filter_: str = "텍스�
                 "$f.TopMost = $true; $f.ShowInTaskbar = $false; $f.FormBorderStyle = 'None';"
                 "$f.StartPosition = 'CenterScreen'; $f.Width = 1; $f.Height = 1; $f.Opacity = 0;"
                 "$d = New-Object System.Windows.Forms.OpenFileDialog;"
-                f"$d.Title = '{title}';$d.Filter = '{filter_}';$d.Multiselect = $false;"
+                f"$d.Title = {_ps_lit(title)};$d.Filter = {_ps_lit(filter_)};$d.Multiselect = $false;"
                 "$f.Show(); $f.Activate();"
                 "$r = $d.ShowDialog($f); $f.Dispose();"
                 "if($r -eq 'OK'){[Console]::Out.Write($d.FileName)}"
@@ -196,7 +216,7 @@ def pick_folder(title: str = "폴더 선택") -> str:
             script = (
                 "Add-Type -AssemblyName System.Windows.Forms | Out-Null;"
                 "$d = New-Object System.Windows.Forms.FolderBrowserDialog;"
-                f"$d.Description = '{title}';$d.ShowNewFolderButton = $false;"
+                f"$d.Description = {_ps_lit(title)};$d.ShowNewFolderButton = $false;"
                 "if($d.ShowDialog() -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}"
             )
             try:

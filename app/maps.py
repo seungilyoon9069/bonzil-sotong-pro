@@ -17,6 +17,56 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", "", s or "")
 
 
+# 시·도 이름 표기 통일
+_SIDO = {
+    "서울특별시": "서울", "서울": "서울", "부산광역시": "부산", "부산": "부산",
+    "대구광역시": "대구", "대구": "대구", "인천광역시": "인천", "인천": "인천",
+    "광주광역시": "광주", "광주": "광주", "대전광역시": "대전", "대전": "대전",
+    "울산광역시": "울산", "울산": "울산", "세종특별자치시": "세종", "세종": "세종",
+    "경기도": "경기", "경기": "경기", "강원특별자치도": "강원", "강원도": "강원", "강원": "강원",
+    "충청북도": "충북", "충북": "충북", "충청남도": "충남", "충남": "충남",
+    "전라북도": "전북", "전북특별자치도": "전북", "전북": "전북",
+    "전라남도": "전남", "전남": "전남", "경상북도": "경북", "경북": "경북",
+    "경상남도": "경남", "경남": "경남", "제주특별자치도": "제주", "제주도": "제주", "제주": "제주",
+}
+
+
+def _addr_key(addr: str) -> tuple[str, str]:
+    """주소 → (시·도, 시·군·구). 둘 다 모르면 빈 값."""
+    parts = [p for p in re.sub(r"\s+", " ", str(addr or "")).strip().split(" ") if p]
+    if not parts:
+        return "", ""
+    prov = _SIDO.get(parts[0], "")
+    city = parts[1] if len(parts) > 1 else ""
+    if prov == "세종":
+        city = ""
+    return prov, city
+
+
+def _far_namesake(addr: str, target_addr: str) -> bool:
+    """같은 이름이지만 멀리 떨어진 다른 지역 업체인지(시·도 또는 시·군·구가 다름)."""
+    prov, city = _addr_key(addr)
+    tprov, tcity = _addr_key(target_addr)
+    if prov and tprov and prov != tprov:
+        return True
+    if city and tcity and city != tcity:
+        return True
+    return False
+
+
+def _distance_m(v) -> float | None:
+    """카카오맵 distance('320m', '1.2km') → m."""
+    s = str(v or "").strip().lower().replace(",", "")
+    m = re.match(r"([\d.]+)\s*(km|m)?", s)
+    if not m:
+        return None
+    try:
+        n = float(m.group(1))
+    except Exception:
+        return None
+    return n * 1000 if (m.group(2) or "m") == "km" else n
+
+
 def kakao_search(name: str, road_address: str = "") -> dict:
     q = urllib.parse.quote(name)
     url = f"https://search.map.kakao.com/mapsearch/map.daum?q={q}&msFlag=A&sort=0"
@@ -27,16 +77,35 @@ def kakao_search(name: str, road_address: str = "") -> dict:
         return {"ok": False, "error": f"카카오맵 검색 실패 · {type(e).__name__}", "found": False}
 
     places = data.get("place") or []
+    same = [p for p in places if _norm(p.get("name")) == _norm(name)]
     picked = None
-    for p in places:
-        if _norm(p.get("name")) == _norm(name):
-            picked = p
-            break
+    far = None
+    # 이름이 같아도 멀리 떨어진(다른 시·도·시군구) 동명 업체는 고르지 않는다.
+    for p in same:
+        addr = p.get("new_address") or p.get("address") or ""
+        if road_address and _far_namesake(addr, road_address):
+            far = far or p
+            continue
+        picked = p
+        break
     if picked is None and road_address:
         for p in places:
             if _norm(p.get("new_address")) == _norm(road_address) or _norm(p.get("address")) == _norm(road_address):
                 picked = p
                 break
+    if picked is None and far is not None:
+        # 같은 이름의 다른 지역 업체만 있으면 '등록됨'으로 쓰면 안 된다.
+        return {
+            "ok": True,
+            "found": False,
+            "count": len(places),
+            "namesake": {
+                "name": far.get("name", ""),
+                "address": far.get("new_address") or far.get("address", ""),
+                "distance": far.get("distance", ""),
+            },
+            "note": "같은 이름의 다른 지역 업체만 검색되어 이 업체의 카카오맵 등록 여부는 확인하지 못했습니다.",
+        }
     if picked is None and places:
         # 이름이 정확히 같은 곳이 없으면 첫 결과를 '비슷한 이름'으로만 기록한다.
         first = places[0]
