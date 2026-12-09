@@ -391,7 +391,7 @@ def start_care_report(job_id: str) -> dict:
     job["warnings"] = list((src or {}).get("warnings") or [])
 
     def work():
-        job_log(job, "4쪽 관리 점검 리포트를 만듭니다.")
+        job_log(job, "5쪽 관리 점검 리포트를 만듭니다.")
         meta = care.generate(facts, rep, config.public_settings(), log=lambda m: job_log(job, m))
         if not meta.get("pdf"):
             job_log(job, "PDF 생성에 실패했습니다. Edge/Chrome 설치 상태를 확인해 주세요.")

@@ -1,4 +1,4 @@
-"""기존 계약 업체용 정기 관리 점검 리포트 (긍정적 점검 · 4쪽 PDF/PNG).
+"""기존 계약 업체용 정기 관리 점검 리포트 (긍정적 점검 · 5쪽 PDF/PNG).
 
 신규 영업용 진단 리포트(점수·등급·문제점 지적)와 분리해,
 이미 계약 후 세팅·관리를 받고 있는 업체 대표님께
@@ -13,7 +13,21 @@ from pathlib import Path
 from . import browser, config, identity, template
 from .util import date_ko, date_short, fmt_int, now, safe_filename, to_int
 
-CARE_PAGE_NAMES = ["1쪽_표지", "2쪽_세팅점검", "3쪽_키워드노출", "4쪽_운영제안"]
+CARE_PAGE_NAMES = ["1쪽_표지", "2쪽_세팅점검", "3쪽_키워드노출", "4쪽_블로그노출", "5쪽_운영제안"]
+CARE_PAGE_NAMES_NO_BLOG = ["1쪽_표지", "2쪽_세팅점검", "3쪽_키워드노출", "4쪽_운영제안"]
+
+
+def blog_hits_of(facts: dict) -> list[dict]:
+    """20위권 안에 확인된 업체 블로그 글만 (순위 오름차순)."""
+    blog = facts.get("blog_exposure") or []
+    hits = [b for b in blog if b.get("rank")]
+    hits.sort(key=lambda b: b.get("rank") or 9999)
+    return hits
+
+
+def page_names(facts: dict) -> list[str]:
+    """블로그탭 20위권 노출이 하나도 없으면 4쪽 구성으로 만든다."""
+    return CARE_PAGE_NAMES if blog_hits_of(facts) else CARE_PAGE_NAMES_NO_BLOG
 
 
 def build_prompt(facts: dict, settings: dict) -> str:
@@ -32,6 +46,14 @@ def build_prompt(facts: dict, settings: dict) -> str:
     has_bk = bool((p.get("booking") or {}).get("exists") or (p.get("booking") or {}).get("url"))
     has_tk = bool(p.get("talktalk") or p.get("chatbot"))
 
+    # 20위권 안에 실제로 노출된 글만 프롬프트에 넣는다. 하나도 없으면 블로그 얘기는 하지 않는다.
+    hits = blog_hits_of(facts)
+    blog_lines = [
+        f"- {b.get('keyword') or ''}: 네이버 블로그탭 {b.get('rank')}위 · {b.get('title') or ''} "
+        f"({b.get('author') or ''} / {b.get('match_type') or ''})"
+        for b in hits[:8]
+    ]
+
     summary = {
         "업체명": p.get("name") or (facts.get("input") or {}).get("business_name") or "",
         "업종": p.get("category") or "",
@@ -47,6 +69,13 @@ def build_prompt(facts: dict, settings: dict) -> str:
         "소개글_일부": (p.get("description") or "")[:300],
         "키워드_노출": exp_lines,
     }
+    if blog_lines:
+        summary["블로그탭_노출"] = blog_lines
+
+    blog_schema_line = ('  "blog_comment": "네이버 블로그탭 상위 노출 현황을 보고 대표님께 드리는 긍정적 요약 코멘트 (2~3문장). '
+                        '노출된 키워드·순위·글을 구체적으로 언급할 것",\n') if blog_lines else ""
+    blog_kakao_note = (" [블로그탭_노출]에 상위 노출 키워드·순위가 있으면 '네이버 블로그탭에서 ○○ 검색 시 ○위 노출'처럼 "
+                       "자연스럽게 한 줄 넣을 것.") if blog_lines else ""
 
     return f"""당신은 숙박업 마케팅 전문 회사 '(주)본질을 더하다'의 담당 팀장입니다.
 아래 플레이스 정보는 **이미 정식 계약을 맺고 세팅·관리를 받고 있는 기존 고객 업체**의 현재 상태입니다.
@@ -80,12 +109,12 @@ def build_prompt(facts: dict, settings: dict) -> str:
     {{"item": "주변 키워드 노출 관리", "status": "확장 제안", "note": "현재 노출 및 추가 확장 방향"}}
   ],
   "keyword_comment": "키워드별 월간 검색량과 플레이스·예약 순위표를 보고 대표님께 드리는 긍정적 요약 코멘트 (2~3문장)",
-  "next_actions": [
+{blog_schema_line}  "next_actions": [
     {{"title": "다음 달 운영 포인트 1", "desc": "시즌·리뷰·키워드 등 부드러운 제안 1~2문장", "timing": "이번 달"}},
     {{"title": "다음 달 운영 포인트 2", "desc": "부드러운 제안 1~2문장", "timing": "다음 달"}},
     {{"title": "다음 달 운영 포인트 3", "desc": "부드러운 제안 1~2문장", "timing": "상시 관리"}}
   ],
-  "kakao_message": "대표님께 리포트 이미지와 함께 카톡으로 바로 복사·전달할 수 있는 완성본 문안. 모바일 카톡에서 읽기 쉽게 문단을 나누고(빈 줄 1줄), [1. 인사 및 이번 달 핵심 요약] → [2. 현재 잘 유지되고 있는 점(수치·키워드 근거)] → [3. 보완 포인트 및 앞으로의 운영 방향(구체적 실행 계획 2~3가지)] → [4. 마무리 인사·서명] 순서로 작성할 것. 과장·이모티콘·느낌표 남발 금지, '숙소'라는 단어 대신 업체명/펜션/풀빌라/캠핑장 등 업종 표현 사용. 450~700자."
+  "kakao_message": "대표님께 리포트 이미지와 함께 카톡으로 바로 복사·전달할 수 있는 완성본 문안. 모바일 카톡에서 읽기 쉽게 문단을 나누고(빈 줄 1줄), [1. 인사 및 이번 달 핵심 요약] → [2. 현재 잘 유지되고 있는 점(수치·키워드 근거)] → [3. 보완 포인트 및 앞으로의 운영 방향(구체적 실행 계획 2~3가지)] → [4. 마무리 인사·서명] 순서로 작성할 것{blog_kakao_note} 과장·이모티콘·느낌표 남발 금지, '숙소'라는 단어 대신 업체명/펜션/풀빌라/캠핑장 등 업종 표현 사용. 450~700자."
 }}"""
 
 
@@ -98,7 +127,7 @@ def validate(obj: dict, facts: dict) -> tuple[dict, list[str]]:
     p = facts.get("place") or {}
     name = p.get("name") or (facts.get("input") or {}).get("business_name") or "업체"
     # 다른 업체 결과가 섞였는지 먼저 본다(업체명이 명백히 다르면 ValueError).
-    extra = [str(obj.get(k) or "") for k in ("headline", "keyword_comment", "kakao_message")]
+    extra = [str(obj.get(k) or "") for k in ("headline", "keyword_comment", "blog_comment", "kakao_message")]
     for h in (obj.get("highlights") or []):
         if isinstance(h, dict):
             extra += [str(h.get("title") or ""), str(h.get("desc") or "")]
@@ -116,18 +145,39 @@ def validate(obj: dict, facts: dict) -> tuple[dict, list[str]]:
         {"title": "체험단 · 방문자 리뷰 흐름 유지", "desc": "최근 방문 후기가 꾸준히 쌓이도록 리뷰 안내를 이어가면 상위 노출 유지에 유리합니다.", "timing": "다음 달"},
         {"title": "세부 특징 키워드 노출 확대", "desc": "월간 검색량이 받쳐주는 세부 특징 키워드를 중심으로 순위 추적을 이어가겠습니다.", "timing": "상시 관리"},
     ]
+    # 20위권 안에 노출된 글이 있을 때만 블로그탭 이야기를 한다. 없으면 아예 언급하지 않는다.
+    blog_hits = blog_hits_of(facts)
+    blog_comment_default = ""
+    blog_kakao = ""
+    if blog_hits:
+        top = blog_hits[0]
+        more = f" 외 {len(blog_hits) - 1}개 키워드에서도 상위 노출이 확인됩니다." if len(blog_hits) > 1 else ""
+        blog_comment_default = (
+            f"네이버 블로그탭에서 '{top.get('keyword')}' 검색 시 {name} 관련 글이 "
+            f"{top.get('rank')}위({top.get('author') or '블로그'})에 노출되고 있습니다.{more} "
+            "검색 유입이 실제 문의와 예약으로 이어지도록 상위 노출 글의 사진과 정보를 꾸준히 갱신하겠습니다."
+        )
+        blog_kakao = (f"- 네이버 블로그탭에서 '{top.get('keyword')}' 검색 시 {top.get('rank')}위에 노출되고 있습니다.\n")
+
     default_kakao = (
         f"안녕하세요, 대표님. 본질을 더하다 윤승일 팀장입니다.\n\n"
         f"{name} 플레이스 정기 관리 점검 결과와 함께 앞으로의 운영 방향 정리해 전달드립니다.\n\n"
         f"[현재 잘 유지되고 있는 부분]\n"
         f"- {kw_txt} 중심으로 기본 정보와 플레이스 세팅이 안정적으로 유지되고 있습니다.\n"
-        f"- 방문자 리뷰 {rv}건, 블로그 리뷰 {rb}건, 등록 사진 {ph}장이 확보되어 있어 고객 신뢰 기반이 탄탄합니다.\n\n"
+        f"- 방문자 리뷰 {rv}건, 블로그 리뷰 {rb}건, 등록 사진 {ph}장이 확보되어 있어 고객 신뢰 기반이 탄탄합니다.\n"
+        f"{blog_kakao}\n"
         f"[보완 포인트 및 앞으로의 방향]\n"
         f"- {next_actions[0]['title']}: {next_actions[0]['desc']}\n"
         f"- {next_actions[1]['title']}: {next_actions[1]['desc']}\n\n"
         f"함께 보내드리는 리포트 이미지에서 키워드별 검색량과 순위도 한눈에 확인하실 수 있습니다. "
         f"다음 달 운영에도 위 방향대로 꼼꼼히 반영해 두겠습니다. 보시고 의견 있으시면 편하게 말씀 주세요."
     )
+    kakao_final = str(obj.get("kakao_message") or default_kakao)
+    if not blog_hits and "블로그탭" in kakao_final:
+        kept = [ln for ln in kakao_final.split("\n") if "블로그탭" not in ln]
+        if kept:
+            kakao_final = "\n".join(kept)
+            warns.append("20위권 밖이라 카톡 문안에서 블로그탭 언급은 뺐습니다.")
     out = {
         "headline": str(obj.get("headline") or f"{name} 플레이스 기본 세팅과 노출이 안정적으로 유지되고 있습니다.")[:80],
         "status_badge": str(obj.get("status_badge") or "정기 관리 정상")[:24],
@@ -145,8 +195,9 @@ def validate(obj: dict, facts: dict) -> tuple[dict, list[str]]:
             {"item": "주변 키워드 노출 관리", "status": "정상 유지", "note": "지역·특징 조합 키워드 순위를 주기적으로 모니터링하고 있습니다."},
         ],
         "keyword_comment": str(obj.get("keyword_comment") or "주요 지역 및 특징 키워드별로 월간 검색량과 현재 노출 순위를 함께 점검했습니다. 유입이 꾸준한 키워드는 유지하고, 검색량 대비 추가 상승 여력이 있는 키워드는 다음 달 운영에 반영하겠습니다."),
+        "blog_comment": str(obj.get("blog_comment") or blog_comment_default) if blog_hits else "",
         "next_actions": next_actions,
-        "kakao_message": str(obj.get("kakao_message") or default_kakao),
+        "kakao_message": kakao_final,
     }
     return out, warns
 
@@ -169,6 +220,48 @@ def _copy_assets(facts: dict, outdir: Path) -> dict:
         except Exception:
             continue
     return mapping
+
+
+def _asset_path(facts: dict, src: str) -> Path:
+    """figure_files의 상대 경로(assets/…)를 실제 파일 경로로."""
+    s = str(src or "")
+    if not s:
+        return Path("__none__")
+    p = Path(s)
+    if p.is_absolute():
+        return p
+    base = facts.get("_outdir") or (facts.get("figure_dir") or "")
+    return (Path(base) / s) if base else p
+
+
+def _img_size(path: Path) -> tuple[int, int]:
+    """이미지 픽셀 크기 (PIL 없이 헤더만 읽는다). 모르면 (0, 0)."""
+    try:
+        data = Path(path).read_bytes()[:65536]
+    except Exception:
+        return (0, 0)
+    if data[:2] == b"\xff\xd8":  # JPEG
+        i = 2
+        while i + 9 < len(data):
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                h = int.from_bytes(data[i + 5:i + 7], "big")
+                w = int.from_bytes(data[i + 7:i + 9], "big")
+                return (w, h)
+            if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+                i += 2
+                continue
+            seg = int.from_bytes(data[i + 2:i + 4], "big")
+            i += 2 + max(seg, 2)
+        return (0, 0)
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        w = int.from_bytes(data[16:20], "big")
+        h = int.from_bytes(data[20:24], "big")
+        return (w, h)
+    return (0, 0)
 
 
 def _status_badge(status: str) -> str:
@@ -197,11 +290,16 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
     d_ko = date_ko()
     fig = (facts.get("figure_files") or {}).get("home") or (facts.get("figure_files") or {}).get("place_main") or ""
 
+    # 20위권 안에 노출된 글이 하나라도 있을 때만 블로그탭 쪽을 넣는다.
+    blog_hits = blog_hits_of(facts)
+    with_blog = bool(blog_hits)
+    total = 5 if with_blog else 4
+
     def footer(n: int) -> str:
         return (f'<div style="position:absolute;left:14mm;right:14mm;bottom:9mm;display:flex;justify-content:space-between;'
                 f'font-size:7.6pt;color:#64748b;border-top:1px solid #e2e8f0;padding-top:2.2mm;">'
                 f'<span>{template.esc(name)} · 정기 관리 점검 리포트</span>'
-                f'<span>{n} / 4 · {template.esc(author)}</span></div>')
+                f'<span>{n} / {total} · {template.esc(author)}</span></div>')
 
     # 1쪽 표지
     shot_html = (f'<div style="margin-top:4.5mm;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;max-height:76mm;text-align:center;background:#f8fafc;padding:2mm;">'
@@ -300,7 +398,87 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
   {footer(3)}
 </div>"""
 
-    # 4쪽 강점 · 다음 달 운영 제안
+    # 4쪽 네이버 블로그탭 상위 노출 — 20위권 안에 노출된 키워드만 싣는다
+    blog_sorted = blog_hits
+    blog = facts.get("blog_exposure") or []
+    blog_checked = any(b.get("checked") for b in blog)
+
+    def _rank_cell(rk):
+        if not rk:
+            return "<span class='muted'>20위 내 없음</span>"
+        if rk <= 3:
+            return f"<b style='color:#dc2626'>{rk}위</b>"
+        if rk <= 10:
+            return f"<b style='color:#0f766e'>{rk}위</b>"
+        return f"<b style='color:#475569'>{rk}위</b>"
+
+    kw_list_txt = ", ".join(b.get("keyword") for b in blog_sorted[:6] if b.get("keyword"))
+    blog_rows = ""
+    for b in blog_sorted[:6]:
+        kw = template.esc(b.get("keyword") or "")
+        kind = template.esc(b.get("match_type") or "-")
+        title = template.esc((b.get("title") or "")[:60])
+        author_b = template.esc(b.get("author") or "")
+        label = title + (f" <span class='muted'>· {author_b}</span>" if author_b else "")
+        if not title:
+            label = "<span class='muted'>-</span>"
+        blog_rows += f"<tr><td class='b'>{kw}</td><td>{_rank_cell(b.get('rank'))}</td><td>{kind}</td><td>{label}</td></tr>"
+
+    blog_table = (f'<table class="grid" style="margin-top:3mm;">'
+                  f'<thead><tr><th>검색 키워드</th><th>블로그탭 순위</th><th>구분</th><th>노출 글 제목 · 블로그명</th></tr></thead>'
+                  f'<tbody>{blog_rows}</tbody></table>')
+
+    fig_cells = ""
+    fmap = facts.get("figure_files") or {}
+    fig_items = []
+    for b in blog_hits:
+        src = fmap.get(b.get("shot_key") or "")
+        if src and len(fig_items) < 2:
+            fig_items.append((b, src))
+    multi = len(fig_items) > 1
+    # 사진 높이를 똑같이 맞춘다(PC·모바일 캡처가 섞여도 줄이 깔끔하게)
+    ratios = []
+    for b, src in fig_items:
+        w_px, h_px = _img_size(_asset_path(facts, src))
+        ratios.append((w_px / h_px) if (w_px and h_px) else 1.5)
+    avail = 172.0
+    gap = 3.6
+    base_h = 74.0 if multi else 112.0
+    widths = [base_h * r for r in ratios]
+    total_w = sum(widths) + gap * max(0, len(widths) - 1)
+    scale = min(1.0, avail / total_w) if total_w else 1.0
+    h_mm = base_h * scale
+    for (b, src), ratio, w_mm in zip(fig_items, ratios, [w * scale for w in widths]):
+        cap = f"🔍 '{template.esc(b.get('keyword') or '')}' · 블로그탭 {b.get('rank')}위 노출"
+        cell = (
+            f'<figure style="width:{w_mm:.1f}mm;flex:0 0 {w_mm:.1f}mm;margin:0;">'
+            f'<div style="font-size:8.1pt;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;'
+            f'border-radius:6px 6px 0 0;padding:1.9mm 2.6mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{cap}</div>'
+            f'<img src="{template.esc(src)}" style="display:block;width:100%;height:{h_mm:.1f}mm;object-fit:cover;object-position:top center;'
+            f'border:1px solid #e2e8f0;border-top:none;border-radius:0 0 6px 6px;">'
+            f'</figure>'
+        )
+        fig_cells += cell if multi else f'<div style="display:flex;justify-content:center;">{cell}</div>'
+    fig_html = (f'<div style="display:flex;gap:{gap}mm;margin-top:4mm;align-items:flex-start;justify-content:center;">{fig_cells}</div>'
+                if fig_cells else "")
+
+    blog_extra = ""
+
+    blog_comment = report.get("blog_comment") or ""
+    p4 = f"""<div class="page">
+  <div class="sechead"><span class="secnum" style="background:#0f766e;">4</span><h2>네이버 블로그탭 상위 노출 현황</h2></div>
+  <p class="lead">대표 업체를 찾는 손님이 검색하는 키워드로 네이버 <b>블로그탭</b>을 확인했습니다. 상위 20위 안에 노출된 {template.esc(name)} 관련 글입니다.</p>
+  {blog_table}
+  {fig_html}
+  {blog_extra}
+  <div style="margin-top:4mm;padding:3.8mm 4.2mm;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;">
+    <div style="font-size:8.8pt;font-weight:700;color:#15803d;margin-bottom:1.2mm;">블로그탭 노출 코멘트</div>
+    <div style="font-size:8.8pt;line-height:1.55;color:#1e293b;">{template.rich(blog_comment)}</div>
+  </div>
+  {footer(4)}
+</div>"""
+
+    # 5쪽 강점 · 다음 달 운영 제안
     hi_html = ""
     for i, h in enumerate((report.get("highlights") or [])[:3], 1):
         hi_html += f"""
@@ -316,8 +494,9 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
     <div class="body"><div class="t">{template.rich(a.get('title',''))}</div><div class="d">{template.rich(a.get('desc',''))}</div></div>
     <div class="time" style="color:#0f766e;">{template.esc(a.get('timing','다음 달'))}</div>
   </div>"""
-    p4 = f"""<div class="page">
-  <div class="sechead"><span class="secnum" style="background:#0f766e;">4</span><h2>이번 달 강점 · 다음 달 운영 제안</h2></div>
+    last_no = 5 if with_blog else 4
+    p5 = f"""<div class="page">
+  <div class="sechead"><span class="secnum" style="background:#0f766e;">{5 if with_blog else 4}</span><h2>이번 달 강점 · 다음 달 운영 제안</h2></div>
   <div style="font-size:9.8pt;font-weight:700;margin:2.5mm 0 2mm;color:#0f172a;">현재 잘 잡혀 있는 강점</div>
   {hi_html}
   <div style="font-size:9.8pt;font-weight:700;margin:4mm 0 2mm;color:#0f172a;">다음 달 추가 운영 포인트</div>
@@ -326,10 +505,10 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
     <div class="t">지속적인 관리로 유입과 예약 전환을 함께 챙기겠습니다</div>
     <div class="d">점검일 기준 수치이며, 계절·트렌드 변화에 맞춰 다음 달 관리에도 계속 반영하겠습니다.<br>{template.esc(author)} · {template.esc(phone)}</div>
   </div>
-  {footer(4)}
+  {footer(last_no)}
 </div>"""
 
-    return [p1, p2, p3, p4]
+    return [p1, p2, p3, p4, p5] if with_blog else [p1, p2, p3, p5]
 
 
 def generate(facts: dict, report: dict, settings: dict, log=print) -> dict:
@@ -341,6 +520,7 @@ def generate(facts: dict, report: dict, settings: dict, log=print) -> dict:
     log("관리 리포트 자산 준비")
     facts = dict(facts)
     facts["figure_files"] = _copy_assets(facts, outdir)
+    facts["_outdir"] = str(outdir)
     fonts_dst = outdir / "fonts"
     fonts_dst.mkdir(exist_ok=True)
     for f in config.FONTS.glob("*.woff2"):
@@ -359,7 +539,8 @@ def generate(facts: dict, report: dict, settings: dict, log=print) -> dict:
         single_paths.append(p)
 
     pdf_path = config.OUTPUT / f"{fname}_관리리포트.pdf"
-    png_paths = [outdir / f"{CARE_PAGE_NAMES[i]}.png" for i in range(len(pages))]
+    names = page_names(facts)
+    png_paths = [outdir / f"{names[i]}.png" for i in range(len(pages))]
     log("PDF·이미지 생성 중 (Edge/Chrome 사용)")
     result = browser.render(html_path, pdf_path, png_paths, log=log, page_html_paths=single_paths)
     for p in single_paths:
@@ -380,6 +561,7 @@ def generate(facts: dict, report: dict, settings: dict, log=print) -> dict:
         "pdf_name": pdf_path.name,
         "images": [str(p) for p in png_paths if p.exists()],
         "image_folder": str(outdir),
+        "page_labels": [n.replace("_", " ") for n in names],
         "html": str(html_path),
         "kakao_message": report.get("kakao_message") or "",
         "render_mode": result["mode"],

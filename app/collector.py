@@ -170,6 +170,7 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     shots: dict[str, str] = {}
     google = {}
     booking_text = ""
+    blog_exposure: list[dict] = []
     cap = browser.capabilities()
     if cap["mode"] == "none":
         log("   브라우저가 없어 화면 캡처와 구글 지도 확인을 건너뜁니다. (PDF 생성도 불가)")
@@ -222,6 +223,12 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
                             log(f"   블로그 리뷰 실시간 확인: {live_blog}건")
                 except Exception:
                     pass
+                # 네이버 블로그탭 상위 노출 (업체 블로그 글이 몇 번째에 뜨는지 + 강조 캡처)
+                try:
+                    blog_exposure = _blog_exposure(bs, place, area_exposure, keyword, name, caps, shots, log)
+                except Exception as e:
+                    blog_exposure = []
+                    log(f"   블로그탭 노출 확인 실패 · {type(e).__name__}: {e}")
                 # 네이버 예약 화면
                 bid = (place.get("booking") or {}).get("business_id")
                 if bid:
@@ -248,6 +255,7 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
         },
         "place": place,
         "competitors": {"keyword": keyword, "rank_of_target": rank, "top": comps, "area_exposure": area_exposure},
+        "blog_exposure": blog_exposure,
         "market": stats,
         "kakao": kakao,
         "google": google,
@@ -268,6 +276,114 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     facts["input"]["elapsed_sec"] = round(time.time() - t0, 1)
     log(f"7/7 · 수집 완료 ({facts['input']['elapsed_sec']}초) · 저장 {work_dir}")
     return facts
+
+
+BLOG_KEYWORD_LIMIT = 5          # 블로그탭을 확인할 키워드 수
+BLOG_RANK_LIMIT = 20            # 관리 리포트에는 20위권까지만 본다(없으면 아예 언급하지 않음)
+BLOG_SHOT_LIMIT = 3             # 실제 캡처를 저장할 최대 장수(시간 절약)
+
+
+def _blog_keywords(area_exposure: list[dict], keyword: str, limit: int = BLOG_KEYWORD_LIMIT) -> list[str]:
+    """입력 키워드 우선, 그 다음 월간 검색량이 큰(동률이면 노출 순위가 높은) 키워드."""
+    cands: list[str] = []
+    if keyword:
+        cands.append(keyword)
+    rest = [e for e in (area_exposure or []) if (e.get("keyword") or "").strip() and e.get("keyword") != keyword]
+    rest.sort(key=lambda e: (-(e.get("monthly_volume") or 0), e.get("rank") or 9999))
+    for e in rest:
+        cands.append(e["keyword"])
+    out: list[str] = []
+    for k in cands:
+        if k and k not in out:
+            out.append(k)
+    return out[:limit]
+
+
+def _blog_official_ids(place: dict, homepage: str = "") -> list[str]:
+    """플레이스 정보·홈페이지에 적힌 네이버 블로그 ID를 모은다."""
+    ids: list[str] = []
+    raw: list[str] = [homepage or ""]
+    for key in ("naver_blog", "homepage", "blog", "blog_url"):
+        v = place.get(key)
+        if isinstance(v, str):
+            raw.append(v)
+        elif isinstance(v, (list, tuple)):
+            raw.extend(str(x) for x in v if x)
+        elif isinstance(v, dict):
+            raw.extend(str(x) for x in v.values() if isinstance(x, str))
+    for text in raw:
+        for m in re.finditer(r"blog\.naver\.com/([A-Za-z0-9_.\-]+)", text or ""):
+            bid = m.group(1)
+            if bid and bid.lower() not in ("postlist", "myblog", "blog", "postview") and bid not in ids:
+                ids.append(bid)
+    return ids[:3]
+
+
+def _blog_address_hints(place: dict) -> list[str]:
+    """업체명이 짧을 때 함께 등장해야 하는 지역·업종 단서."""
+    addr = place.get("road_address") or place.get("address") or ""
+    hints: list[str] = []
+    for tok in re.split(r"\s+", addr):
+        tok = tok.strip()
+        if len(tok) >= 2 and tok.endswith(("시", "군", "구", "동", "읍", "면", "리")):
+            if tok not in hints:
+                hints.append(tok)
+            short = re.sub(r"(시|군|구|동|읍|면|리)$", "", tok)
+            if len(short) >= 2 and short not in hints:
+                hints.append(short)
+    cat = (place.get("category") or "").strip()
+    if cat and cat not in hints:
+        hints.append(cat)
+    for k in (place.get("keywords") or [])[:6]:
+        k = str(k).strip()
+        if k and k not in hints:
+            hints.append(k)
+    return hints
+
+
+def _blog_exposure(bs, place: dict, area_exposure: list[dict], keyword: str, name: str,
+                   caps: Path, shots: dict, log=print) -> list[dict]:
+    """키워드별 네이버 블로그탭 상위 노출을 확인하고, 매칭된 상위 글은 강조 캡처를 남긴다."""
+    kws = _blog_keywords(area_exposure, keyword)
+    if not kws:
+        return []
+    target = place.get("name") or name or ""
+    official = _blog_official_ids(place)
+    hints = _blog_address_hints(place)
+    out: list[dict] = []
+    made = 0
+    for idx, kw in enumerate(kws, 1):
+        if idx > 1:
+            time.sleep(2.5)   # 키워드를 연달아 조회하면 네이버가 막는 경우가 있어 간격을 둔다
+        shot = (caps / f"blog_{idx}.jpg") if made < BLOG_SHOT_LIMIT else None
+        try:
+            res = bs.blog_search_and_mark(kw, target, official_blog_ids=official,
+                                          address_hints=hints, shot_path=shot, limit=BLOG_RANK_LIMIT)
+        except Exception as e:
+            res = {"query": kw, "checked": 0, "matched": [], "best": None,
+                   "screenshot": "", "note": f"{type(e).__name__}"}
+        best = res.get("best")
+        shot_key = ""
+        if best and res.get("screenshot"):
+            made += 1
+            shot_key = f"blog_{idx}"
+            shots[shot_key] = res["screenshot"]
+        if best:
+            out.append({"keyword": kw, "rank": best.get("rank"), "title": best.get("title") or "",
+                        "author": best.get("author") or "", "url": best.get("url") or "",
+                        "match_type": best.get("match_type") or "", "shot_key": shot_key,
+                        "checked": res.get("checked") or 0,
+                        "matched_count": len(res.get("matched") or [])})
+            log(f"   블로그탭 노출: '{kw}' {best.get('rank')}위 ({best.get('author')})")
+        else:
+            out.append({"keyword": kw, "rank": None, "title": "", "author": "", "url": "",
+                        "match_type": "", "shot_key": "", "checked": res.get("checked") or 0,
+                        "matched_count": 0})
+            if res.get("note"):
+                log(f"   블로그탭 노출: '{kw}' 확인 못 함 · {res['note']}")
+            else:
+                log(f"   블로그탭 노출: '{kw}' 상위 {BLOG_RANK_LIMIT}위 내 확인 안 됨")
+    return out
 
 
 _AREA_ALIASES = {

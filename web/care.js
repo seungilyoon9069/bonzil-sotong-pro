@@ -1,12 +1,12 @@
 /* ─────────────────────────────────────────────────────────────
-   care.js — 기존 계약 업체용 정기 관리 점검 리포트 (4쪽)
+   care.js — 기존 계약 업체용 정기 관리 점검 리포트 (5쪽)
    ───────────────────────────────────────────────────────────── */
 (function () {
   'use strict';
   const App = window.App, $ = App.$, $$ = App.$$;
   const esc = App.util.escapeHtml;
 
-  const PAGE_LABELS = ['1쪽 표지', '2쪽 세팅점검', '3쪽 키워드노출', '4쪽 운영제안'];
+  const PAGE_LABELS = ['1쪽 표지', '2쪽 세팅점검', '3쪽 키워드노출', '4쪽 블로그노출', '5쪽 운영제안'];
   const cr = { collectJob: null, facts: null, prompt: '', aiJob: null, reportJob: null, meta: null, timer: null };
 
   function api(path, opts) { return App.api(path, opts); }
@@ -183,7 +183,7 @@
   $('#crClaudeRun').addEventListener('click', () => runCareAI('claude', ''));
 
   async function runCareReport() {
-    showLog('4쪽 관리 리포트 PDF · 이미지 생성 중');
+    showLog('관리 리포트 PDF · 이미지 생성 중');
     try {
       const { job } = await api('/api/care/report', {
         method: 'POST',
@@ -199,9 +199,10 @@
     $('#careStep3').classList.remove('hidden');
     $('#crResultName').textContent = `${meta.name || '관리 업체'} · ${meta.date || ''}`;
     const imgs = meta.images || [];
+    const labels = (meta.page_labels && meta.page_labels.length) ? meta.page_labels : PAGE_LABELS;
     $('#crOpenImages').textContent = `카톡용 이미지(${imgs.length}장) 폴더 열기`;
     $('#crThumbs').innerHTML = imgs.map((p, i) => {
-      const label = PAGE_LABELS[i] || `${i + 1}쪽`;
+      const label = labels[i] || `${i + 1}쪽`;
       const url = '/file?path=' + encodeURIComponent(p);
       return `<a class="thumb" href="${url}" target="_blank" rel="noreferrer"><img src="${url}" alt="${esc(label)}"><div class="cap"><b>${esc(label)}</b><span class="muted">PNG</span></div></a>`;
     }).join('');

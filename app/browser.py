@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,6 +29,136 @@ DESKTOP_UA = (
 
 _lock = threading.RLock()
 _pw_checked: dict | None = None
+
+# ---------------------------------------------------------------- 블로그탭 검색
+BLOG_TAB_URL_MOBILE = "https://m.search.naver.com/search.naver?ssc=tab.m_blog.all&sm=mtb_jum&query={q}"
+BLOG_TAB_URL_PC = "https://search.naver.com/search.naver?ssc=tab.blog.all&sm=tab_jum&query={q}"
+BLOG_LIST_SEL = ".fds-ugc-single-intention-item-list-tab"
+_BLOG_HREF_RE = re.compile(r"blog\.naver\.com/([A-Za-z0-9_.\-]+)/(\d+)")
+# 업체명이 2글자 이하일 때 함께 등장해야 하는 업종 단서
+BLOG_CATEGORY_WORDS = ("펜션", "풀빌라", "독채", "한옥", "스테이", "캠핑", "민박", "리조트",
+                       "글램핑", "호텔", "콘도", "숙소", "풀스테이", "풀하우스")
+
+# 목록 컨테이너의 직계 자식 중 blog.naver.com/{ID}/{글번호} 링크가 있는 카드를
+# 문서 순서대로 1위, 2위 … 로 읽는다. (모바일·PC 목록 클래스는 같다)
+_JS_BLOG_ITEMS = r"""() => {
+  const bodyTxt = (document.body ? document.body.innerText : '') || '';
+  if (/이용이 제한|자동 검색을 방지|보안 절차/.test(bodyTxt)) return {found: false, blocked: true, items: []};
+  const cont = document.querySelector('.fds-ugc-single-intention-item-list-tab');
+  if (!cont) return {found: false, blocked: false, items: []};
+  const re = /blog\.naver\.com\/([A-Za-z0-9_.\-]+)\/(\d+)/;
+  const pick = (root, sels) => {
+    for (const s of sels) {
+      const el = root.querySelector(s);
+      const t = el ? (el.innerText || '').trim() : '';
+      if (t) return t;
+    }
+    return '';
+  };
+  const items = [];
+  let rank = 0;
+  for (const kid of cont.children) {
+    let a = null;
+    for (const cand of kid.querySelectorAll('a')) {
+      if (re.test(cand.getAttribute('href') || '')) { a = cand; break; }
+    }
+    if (!a) continue;
+    const href = (a.getAttribute('href') || '').split('?')[0];
+    const m = href.match(re);
+    rank += 1;
+    kid.setAttribute('data-bon-blog-rank', String(rank));
+    let title = pick(kid, ['.sds-comps-text-type-headline1', '.fds-ugc-ellipsis2', 'a[href*="blog.naver.com"] span'])
+      || (a.innerText || '').trim();
+    title = title.replace(/새 창 열림/g, '').trim();
+    const clean = (t) => (t || '').replace(/새 창 열림/g, '').replace(/\s+/g, ' ').trim();
+    const author = clean(pick(kid, ['.sds-comps-profile-info-title-text', '.sds-comps-profile-info-title span', '.sds-comps-text-type-body2']));
+    let snippet = '';
+    for (const el of kid.querySelectorAll('.fds-ugc-ellipsis3, .sds-comps-text-type-body1, .fds-ugc-ellipsis2')) {
+      const t = clean(el.innerText);
+      if (t.length > snippet.length) snippet = t;
+    }
+    if (!snippet) snippet = clean(kid.innerText);
+    items.push({rank: rank, title: title, snippet: snippet, author: author,
+                blog_id: m ? m[1] : '', post_id: m ? m[2] : '', url: href});
+  }
+  return {found: true, blocked: false, items: items};
+}"""
+
+_JS_BLOG_MARK = r"""(arg) => {
+  const el = document.querySelector('[data-bon-blog-rank="' + arg.rank + '"]');
+  if (!el) return false;
+  if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+  el.style.border = '4px solid #ef4444';
+  el.style.borderRadius = '12px';
+  el.style.background = 'rgba(239, 68, 68, 0.04)';
+  el.style.boxShadow = '0 4px 14px rgba(239,68,68,0.22)';
+  const badge = document.createElement('div');
+  badge.textContent = arg.label;
+  badge.setAttribute('data-bon-blog-badge', '1');
+  badge.style.cssText = 'position:absolute;left:10px;top:6px;z-index:9999;background:#ef4444;color:#fff;'
+    + 'font:700 12px/1.35 -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;'
+    + 'padding:4px 10px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,.25);white-space:nowrap;';
+  el.style.paddingTop = '30px';
+  el.appendChild(badge);
+  const first = el.getBoundingClientRect();
+  const docTop = first.top + window.scrollY;
+  const docBottom = docTop + first.height;
+  const vh = window.innerHeight;
+  if (docBottom <= vh - 16) {
+    window.scrollTo(0, 0);           // 카드가 첫 화면에 다 들어오면 검색창부터 보여 준다
+  } else {
+    el.scrollIntoView({block: 'center', inline: 'nearest'});
+  }
+  const r = el.getBoundingClientRect();
+  return {ok: true, x: r.x, y: r.y, w: r.width, h: r.height,
+          vw: window.innerWidth, vh: vh};
+}"""
+
+
+def _norm_kr(s: str) -> str:
+    """비교용 정규화 — 공백·가운뎃점 제거, 소문자."""
+    return re.sub(r"[\s\u00b7\u318d·]", "", str(s or "")).lower()
+
+
+def _clean_blog_id(raw: str) -> str:
+    v = str(raw or "").strip().strip("'\"")
+    m = _BLOG_HREF_RE.search(v)
+    if m:
+        return m.group(1)
+    v = re.sub(r"^https?://", "", v).strip("/")
+    if v.startswith("blog.naver.com/"):
+        v = v.split("blog.naver.com/", 1)[1]
+    return v.split("/")[0].split("?")[0].strip()
+
+
+def match_blog_item(item: dict, target_name: str, official_ids=None, address_hints=None) -> str:
+    """이 카드가 해당 업체 글인지 판정한다. 맞으면 구분 문자열, 아니면 빈 문자열.
+
+    1순위 공식 블로그(blog_id 일치) · 2순위 업체명이 제목·요약에 등장하는 체험단·리뷰 글.
+    업체명이 2글자 이하이면 일반 명사 오매칭을 막기 위해 단독 등장 또는 지역·업종 단서 동반을 요구한다.
+    """
+    bid = (item.get("blog_id") or "").lower()
+    if bid and official_ids and bid in official_ids:
+        return "공식 블로그"
+    name = str(target_name or "").strip()
+    if not name:
+        return ""
+    title = item.get("title") or ""
+    snippet = item.get("snippet") or ""
+    hay = _norm_kr(title + " " + snippet)
+    nname = _norm_kr(name)
+    if not nname:
+        return ""
+    if len(nname) >= 3:
+        return "체험단·리뷰" if nname in hay else ""
+    # 2글자 이하: 제목에서 앞뒤가 한글이 아닌 경계로 단독 등장하면 인정
+    if re.search(r"(?<![가-힣])" + re.escape(name) + r"(?![가-힣])", title):
+        return "체험단·리뷰"
+    if name in (title + " " + snippet):
+        hints = [h for h in list(address_hints or []) + list(BLOG_CATEGORY_WORDS) if h]
+        if any(str(h) in (title + " " + snippet) for h in hints):
+            return "체험단·리뷰"
+    return ""
 
 
 def _playwright_ok() -> tuple[bool, str]:
@@ -182,6 +313,129 @@ class BrowserSession:
         except Exception as e:
             self.log(f"화면 캡처 실패 · {url} · {type(e).__name__}")
             return False
+
+    # ------------------------------------------------ 네이버 블로그탭 상위 노출
+    def _blog_tab_items(self, query: str, limit: int = 20) -> tuple[list[dict], object, str]:
+        """블로그탭 목록을 읽는다. 모바일이 막히면 PC 화면으로 한 번 더 시도한다."""
+        import urllib.parse
+
+        q = urllib.parse.quote(query)
+        # PC 화면이 가장 안정적이다(모바일 검색 화면은 네이버가 자주 막는다). 막히면 모바일로 재시도.
+        attempts = (("PC", BLOG_TAB_URL_PC.format(q=q), False),
+                    ("모바일", BLOG_TAB_URL_MOBILE.format(q=q), True))
+        note = ""
+        for label, url, mobile in attempts:
+            page = self.page if mobile else self.desktop
+            if page is None:
+                continue
+            try:
+                page.goto(url, wait_until="domcontentloaded", timeout=45000)
+                try:
+                    page.wait_for_load_state("networkidle", timeout=7000)
+                except Exception:
+                    pass
+                page.wait_for_timeout(2200)
+                # 목록이 지연 로딩되는 경우가 있어 한 번 훑어 내린 뒤 맨 위로 돌아온다.
+                try:
+                    for _ in range(3):
+                        page.evaluate("() => window.scrollBy(0, window.innerHeight * 0.9)")
+                        page.wait_for_timeout(500)
+                    page.evaluate("() => window.scrollTo(0, 0)")
+                    page.wait_for_timeout(400)
+                except Exception:
+                    pass
+                data = page.evaluate(_JS_BLOG_ITEMS) or {}
+            except Exception as e:
+                note = f"{label} 화면 열기 실패({type(e).__name__})"
+                continue
+            if data.get("blocked"):
+                note = f"{label} 화면 접근 제한(네이버 자동 검색 차단)"
+                continue
+            items = data.get("items") or []
+            if not items:
+                note = f"{label} 화면에서 블로그 목록을 찾지 못함"
+                continue
+            return items[:limit], page, label
+        return [], None, note
+
+    def blog_search_and_mark(self, query: str, target_name: str, *, official_blog_ids=None,
+                             address_hints=None, shot_path: Path | None = None,
+                             limit: int = 20) -> dict:
+        """네이버 블로그탭 상위 노출을 확인하고, 매칭된 카드에 빨간 강조를 넣어 캡처한다.
+
+        반환: {query, checked, matched, best, screenshot, page, note}
+        """
+        result = {"query": query, "checked": 0, "matched": [], "best": None,
+                  "screenshot": "", "page": "", "note": ""}
+        if not self.ok or not str(query or "").strip():
+            result["note"] = "브라우저 미준비" if not self.ok else "키워드 없음"
+            return result
+        official = {b for b in (_clean_blog_id(x).lower() for x in (official_blog_ids or [])) if b}
+        hints = [str(h) for h in (address_hints or []) if str(h or "").strip()]
+        items, page, label = self._blog_tab_items(query, limit=limit)
+        if not items and "제한" in (label or ""):
+            # 네이버가 잠깐 막는 경우가 있어 한 번만 쉬었다 다시 시도한다.
+            time.sleep(6)
+            items, page, label = self._blog_tab_items(query, limit=limit)
+        result["page"] = label
+        result["note"] = "" if items else (label or "블로그탭 목록을 읽지 못했습니다")
+        if not items:
+            return result
+        result["checked"] = len(items)
+        matched = []
+        for it in items:
+            kind = match_blog_item(it, target_name, official, hints)
+            if kind:
+                row = dict(it)
+                row["match_type"] = kind
+                matched.append(row)
+        matched.sort(key=lambda x: x.get("rank") or 9999)
+        result["matched"] = matched
+        if not matched:
+            return result
+        best = matched[0]
+        result["best"] = best
+        if shot_path is None or page is None:
+            return result
+        shot_path = Path(shot_path)
+        shot_path.parent.mkdir(parents=True, exist_ok=True)
+        label_text = f"🔴 블로그탭 {best['rank']}위 노출 · {target_name or query}"
+        try:
+            marked = page.evaluate(_JS_BLOG_MARK, {"rank": best["rank"], "label": label_text})
+            page.wait_for_timeout(700)
+            if marked and marked.get("ok"):
+                # 카드 주변만 잘라 캡처한다 — 옆 광고 지면을 빼고 카드가 잘 보이게.
+                vw = float(marked.get("vw") or 1280)
+                vh = float(marked.get("vh") or 900)
+                cx = float(marked.get("x") or 0)
+                cy = float(marked.get("y") or 0)
+                ch = float(marked.get("h") or 0)
+                cw = float(marked.get("w") or vw)
+                clip_w = min(vw, max(cw + 80, 830 if vw >= 900 else vw))
+                clip_h = min(vh, 700 if vh >= 700 else vh)
+                clip_x = max(0.0, min(cx + cw / 2 - clip_w / 2, vw - clip_w))
+                if cy + ch <= clip_h:
+                    clip_y = 0.0          # 카드가 첫 화면 안에 있으면 검색창·탭까지 함께 
+                elif cy - 40 >= 0 and cy + ch - (cy - 40) <= clip_h:
+                    clip_y = cy - 40
+                else:
+                    clip_y = max(0.0, min(cy + ch / 2 - clip_h / 2, vh - clip_h))
+                clip = {"x": clip_x, "y": clip_y, "width": clip_w, "height": clip_h}
+                shot_type = "png" if shot_path.suffix.lower() == ".png" else "jpeg"
+                if shot_type == "jpeg":
+                    page.screenshot(path=str(shot_path), type="jpeg", quality=88, clip=clip)
+                else:
+                    page.screenshot(path=str(shot_path), type="png", clip=clip)
+                if shot_path.exists() and shot_path.stat().st_size > 3000:
+                    result["screenshot"] = str(shot_path)
+                else:
+                    result["note"] = "카드 강조는 했지만 캡처 파일이 비었습니다"
+            else:
+                result["note"] = f"{best['rank']}위 카드를 화면에서 찾지 못했습니다"
+        except Exception as e:
+            result["note"] = f"강조 캡처 실패({type(e).__name__})"
+            self.log(f"   블로그탭 강조 캡처 실패 · {type(e).__name__}: {e}")
+        return result
 
     def text(self, url: str, *, mobile: bool = False, wait_ms: int = 3500, click_text: str = "") -> str:
         if not self.ok:
