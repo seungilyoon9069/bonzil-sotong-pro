@@ -138,10 +138,9 @@
     $('#carePaneClaude').classList.toggle('hidden', mode !== 'claude');
   });
 
-  $('#crCopyPrompt').addEventListener('click', async () => {
+  $('#crCopyPrompt').addEventListener('click', () => {
     if (!cr.prompt) { App.toast('먼저 1단계 수집을 마쳐 주세요.', true); return; }
-    await App.util.copyText(cr.prompt);
-    App.toast('관리 리포트 프롬프트를 복사했습니다.');
+    App.copy(cr.prompt, '관리 리포트 프롬프트를 복사했습니다.');
   });
   $('#crShowPrompt').addEventListener('click', () => {
     $('#crPromptBox').classList.toggle('hidden');
@@ -208,11 +207,10 @@
     $('#careStep3').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  $('#crCopyKakao').addEventListener('click', async () => {
+  $('#crCopyKakao').addEventListener('click', () => {
     const txt = $('#crKakaoText').value.trim();
     if (!txt) return;
-    await App.util.copyText(txt);
-    App.toast('카톡 안내 멘트를 복사했습니다.');
+    App.copy(txt, '카톡 안내 멘트를 복사했습니다.');
   });
 
   async function openPath(p) {
