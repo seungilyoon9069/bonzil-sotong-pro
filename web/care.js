@@ -187,8 +187,8 @@
     $('#crOpenImages').textContent = `카톡용 이미지(${imgs.length}장) 폴더 열기`;
     $('#crThumbs').innerHTML = imgs.map((p, i) => {
       const label = PAGE_LABELS[i] || `${i + 1}쪽`;
-      const url = '/api/file?path=' + encodeURIComponent(p);
-      return `<div class="thumb"><img src="${url}" alt="${esc(label)}"><span>${esc(label)}</span></div>`;
+      const url = '/file?path=' + encodeURIComponent(p);
+      return `<a class="thumb" href="${url}" target="_blank" rel="noreferrer"><img src="${url}" alt="${esc(label)}"><div class="cap"><b>${esc(label)}</b><span class="muted">PNG</span></div></a>`;
     }).join('');
     if (meta.kakao_message) {
       $('#crKakaoBox').classList.remove('hidden');
