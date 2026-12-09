@@ -28,17 +28,21 @@ def build_prompt(facts: dict, settings: dict) -> str:
         brk = f"{e['booking_rank']}위" if e.get("booking_rank") else "-"
         exp_lines.append(f"- {kw}: 월간검색 {vol}건 / 플레이스 {rk} / 실시간예약 {brk}")
 
+    rb = to_int(p.get("review_blog_cafe") or p.get("review_blog"))
+    has_bk = bool((p.get("booking") or {}).get("exists") or (p.get("booking") or {}).get("url"))
+    has_tk = bool(p.get("talktalk") or p.get("chatbot"))
+
     summary = {
         "업체명": p.get("name") or (facts.get("input") or {}).get("business_name") or "",
         "업종": p.get("category") or "",
         "주소": p.get("road_address") or p.get("address") or "",
         "방문자_리뷰": p.get("review_visitor") or 0,
-        "블로그_리뷰": p.get("review_blog") or 0,
+        "블로그_리뷰": rb,
         "사진_수": p.get("photo_total") or 0,
         "대표키워드": p.get("keywords") or [],
-        "편의시설": p.get("amenities") or [],
-        "예약_연결": bool(p.get("has_booking") or p.get("booking_url")),
-        "톡톡_연결": bool(p.get("has_talktalk")),
+        "편의시설": p.get("facilities") or [],
+        "예약_연결": has_bk,
+        "톡톡_연결": has_tk,
         "전화번호": p.get("virtual_phone") or p.get("phone") or "",
         "소개글_일부": (p.get("description") or "")[:300],
         "키워드_노출": exp_lines,
@@ -96,10 +100,10 @@ def validate(obj: dict, facts: dict) -> tuple[dict, list[str]]:
     kws = p.get("keywords") or []
     kw_txt = ", ".join(kws[:5]) if kws else "핵심 특징 키워드"
     rv = to_int(p.get("review_visitor"))
-    rb = to_int(p.get("review_blog"))
+    rb = to_int(p.get("review_blog_cafe") or p.get("review_blog"))
     ph = to_int(p.get("photo_total"))
-    has_bk = bool(p.get("has_booking") or p.get("booking_url"))
-    has_tk = bool(p.get("has_talktalk"))
+    has_bk = bool((p.get("booking") or {}).get("exists") or (p.get("booking") or {}).get("url"))
+    has_tk = bool(p.get("talktalk") or p.get("chatbot"))
 
     next_actions = obj.get("next_actions") if isinstance(obj.get("next_actions"), list) and obj["next_actions"] else [
         {"title": "시즌 맞춤 대표 사진 · 소식 갱신", "desc": "다가오는 계절 분위기에 맞춰 대표 사진 순서와 새소식을 가볍게 업데이트하면 클릭률 유지에 도움이 됩니다.", "timing": "이번 달"},
@@ -176,41 +180,44 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
     cat = p.get("category") or "숙박업"
     addr = p.get("road_address") or p.get("address") or ""
     rv = to_int(p.get("review_visitor"))
-    rb = to_int(p.get("review_blog"))
+    rb = to_int(p.get("review_blog_cafe") or p.get("review_blog"))
     ph = to_int(p.get("photo_total"))
     kws = p.get("keywords") or []
     kw_txt = " · ".join(kws[:5]) if kws else "등록 키워드 확인 중"
-    has_bk = bool(p.get("has_booking") or p.get("booking_url"))
-    has_tk = bool(p.get("has_talktalk"))
+    has_bk = bool((p.get("booking") or {}).get("exists") or (p.get("booking") or {}).get("url"))
+    has_tk = bool(p.get("talktalk") or p.get("chatbot"))
     author = settings.get("REPORT_AUTHOR") or "(주)본질을 더하다 · 윤승일 팀장"
     phone = settings.get("REPORT_PHONE") or "010-3982-0609"
     d_ko = date_ko()
     fig = (facts.get("figure_files") or {}).get("place_main") or ""
 
     def footer(n: int) -> str:
-        return f'<div class="pfoot"><span>{template.esc(name)} · 정기 관리 점검 리포트</span><span>{n} / 4 · {template.esc(author)}</span></div>'
+        return (f'<div style="position:absolute;left:14mm;right:14mm;bottom:9mm;display:flex;justify-content:space-between;'
+                f'font-size:7.6pt;color:#64748b;border-top:1px solid #e2e8f0;padding-top:2.2mm;">'
+                f'<span>{template.esc(name)} · 정기 관리 점검 리포트</span>'
+                f'<span>{n} / 4 · {template.esc(author)}</span></div>')
 
     # 1쪽 표지
-    shot_html = (f'<div style="margin-top:4mm;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;max-height:76mm;text-align:center;background:#f8fafc;">'
-                 f'<img src="{template.esc(fig)}" style="max-width:100%;max-height:76mm;object-fit:contain;"></div>') if fig else ""
+    shot_html = (f'<div style="margin-top:4.5mm;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;max-height:76mm;text-align:center;background:#f8fafc;padding:2mm;">'
+                 f'<img src="{template.esc(fig)}" style="max-width:100%;max-height:72mm;object-fit:contain;border-radius:6px;"></div>') if fig else ""
     p1 = f"""<div class="page">
-  <div class="cover-top">
-    <span class="pill" style="background:#ecfdf5;color:#15803d;border:1px solid #bbf7d0;">✅ {template.esc(report['status_badge'])}</span>
-    <span class="muted">{template.esc(d_ko)} 점검</span>
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <span style="display:inline-block;padding:1.4mm 3.4mm;border-radius:999px;font-size:8.5pt;font-weight:700;background:#ecfdf5;color:#15803d;border:1px solid #bbf7d0;">✅ {template.esc(report['status_badge'])}</span>
+    <span style="font-size:8.5pt;color:#64748b;">{template.esc(d_ko)} 점검</span>
   </div>
-  <h1 style="margin-top:4mm;font-size:21pt;line-height:1.25;">{template.esc(name)}<br><span style="color:#0f766e;">정기 관리 점검 리포트</span></h1>
-  <p class="lead" style="margin-top:2.5mm;">{template.esc(cat)} · {template.esc(addr)}</p>
-  <div style="margin-top:4mm;padding:4mm 4.5mm;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;">
-    <div style="font-size:8.5pt;font-weight:700;color:#15803d;margin-bottom:1mm;">이번 달 관리 총평</div>
-    <div style="font-size:11pt;font-weight:700;color:#0f172a;">{template.rich(report['headline'])}</div>
+  <h1 style="margin:5mm 0 0;font-size:21pt;line-height:1.25;color:#0f172a;">{template.esc(name)}<br><span style="color:#0f766e;">정기 관리 점검 리포트</span></h1>
+  <p class="lead" style="margin-top:2.5mm;color:#475569;">{template.esc(cat)} · {template.esc(addr)}</p>
+  <div style="margin-top:4.5mm;padding:4mm 4.5mm;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;">
+    <div style="font-size:8.3pt;font-weight:700;color:#15803d;margin-bottom:1mm;">이번 달 관리 총평</div>
+    <div style="font-size:11pt;font-weight:700;color:#0f172a;line-height:1.45;">{template.rich(report['headline'])}</div>
   </div>
-  <div class="cards4" style="margin-top:4.5mm;">
-    <div class="scard"><div class="k">방문자 리뷰</div><div class="v">{fmt_int(rv)}건</div><div class="s">고객 실방문 후기</div></div>
-    <div class="scard"><div class="k">블로그 리뷰</div><div class="v">{fmt_int(rb)}건</div><div class="s">검색 콘텐츠 축적</div></div>
-    <div class="scard"><div class="k">등록 사진</div><div class="v">{fmt_int(ph)}장</div><div class="s">플레이스 시각 자료</div></div>
-    <div class="scard"><div class="k">예약 · 톡톡</div><div class="v">{'연결' if has_bk else '전화'} / {'ON' if has_tk else '선택'}</div><div class="s">고객 문의 동선</div></div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin-top:4.5mm;">
+    <div style="padding:3.2mm 3.5mm;border-radius:9px;background:#ffffff;border:1px solid #e2e8f0;"><div style="font-size:7.8pt;color:#64748b;font-weight:600;">방문자 리뷰</div><div style="font-size:14pt;font-weight:800;color:#0f172a;margin:1mm 0;">{fmt_int(rv)}건</div><div style="font-size:7.3pt;color:#64748b;">고객 실방문 후기</div></div>
+    <div style="padding:3.2mm 3.5mm;border-radius:9px;background:#ffffff;border:1px solid #e2e8f0;"><div style="font-size:7.8pt;color:#64748b;font-weight:600;">블로그 리뷰</div><div style="font-size:14pt;font-weight:800;color:#0f172a;margin:1mm 0;">{fmt_int(rb)}건</div><div style="font-size:7.3pt;color:#64748b;">검색 콘텐츠 축적</div></div>
+    <div style="padding:3.2mm 3.5mm;border-radius:9px;background:#ffffff;border:1px solid #e2e8f0;"><div style="font-size:7.8pt;color:#64748b;font-weight:600;">등록 사진</div><div style="font-size:14pt;font-weight:800;color:#0f172a;margin:1mm 0;">{fmt_int(ph)}장</div><div style="font-size:7.3pt;color:#64748b;">플레이스 시각 자료</div></div>
+    <div style="padding:3.2mm 3.5mm;border-radius:9px;background:#ffffff;border:1px solid #e2e8f0;"><div style="font-size:7.8pt;color:#64748b;font-weight:600;">예약 · 톡톡</div><div style="font-size:12.5pt;font-weight:800;color:#0f766e;margin:1.2mm 0;">{'예약 연결' if has_bk else '전화 문의'} / {'톡톡 ON' if has_tk else '선택'}</div><div style="font-size:7.3pt;color:#64748b;">고객 문의 동선</div></div>
   </div>
-  <div style="margin-top:3.5mm;padding:3mm 4mm;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:8.6pt;">
+  <div style="margin-top:3.8mm;padding:3mm 4mm;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:8.6pt;color:#1e293b;">
     <b>현재 대표키워드</b> · {template.esc(kw_txt)}
   </div>
   {shot_html}
@@ -226,7 +233,7 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
             f"<td>{template.rich(c.get('note',''))}</td></tr>"
         )
     p2 = f"""<div class="page">
-  <div class="phead"><span class="pnum">2</span><h2>플레이스 세팅 · 운영 점검 현황</h2></div>
+  <div class="sechead"><span class="secnum" style="background:#0f766e;">2</span><h2>플레이스 세팅 · 운영 점검 현황</h2></div>
   <p class="lead">현재 계약 기준으로 관리 중인 핵심 항목들이 정상적으로 유지되고 있는지 점검했습니다.</p>
   <table class="grid" style="margin-top:3.5mm;font-size:8.7pt;">
     <thead><tr><th>점검 항목</th><th style="text-align:center;">상태</th><th>세부 점검 내용</th></tr></thead>
@@ -246,14 +253,14 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
         rk_t = f"<b style='color:#0f766e'>{rk}위</b>" if rk and rk <= 20 else (f"<b>{rk}위</b>" if rk else "<span class='muted'>-</span>")
         brk = e.get("booking_rank")
         brk_t = f"<b style='color:#0f766e'>{brk}위</b>" if brk else "<span class='muted'>-</span>"
-        kw_rows += f"<tr><td class='k'><b>{kw}</b></td><td>{vol_t}</td><td>{rk_t}</td><td>{brk_t}</td></tr>"
+        kw_rows += f"<tr><td class='b'>{kw}</td><td>{vol_t}</td><td>{rk_t}</td><td>{brk_t}</td></tr>"
     if not kw_rows:
         kw_rows = "<tr><td colspan='4' class='muted'>수집된 키워드 순위 데이터가 아직 없습니다. 순위 추적 탭에서 키워드를 추가하면 함께 반영됩니다.</td></tr>"
     p3 = f"""<div class="page">
-  <div class="phead"><span class="pnum">3</span><h2>키워드별 월간 검색량 · 노출 순위</h2></div>
+  <div class="sechead"><span class="secnum" style="background:#0f766e;">3</span><h2>키워드별 월간 검색량 · 노출 순위</h2></div>
   <p class="lead">지역과 업체 특징을 조합한 주요 검색어에서 현재 노출 위치와 검색 수요를 확인했습니다.</p>
-  <table class="tbl" style="margin-top:3mm;">
-    <thead><tr><th class="k">검색 키워드</th><th>월간 검색량</th><th>플레이스 순위</th><th>실시간예약 순위</th></tr></thead>
+  <table class="grid" style="margin-top:3mm;">
+    <thead><tr><th>검색 키워드</th><th>월간 검색량</th><th>플레이스 순위</th><th>실시간예약 순위</th></tr></thead>
     <tbody>{kw_rows}</tbody>
   </table>
   <div style="margin-top:4mm;padding:3.8mm 4.2mm;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;">
@@ -280,7 +287,7 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
     <div class="time" style="color:#0f766e;">{template.esc(a.get('timing','다음 달'))}</div>
   </div>"""
     p4 = f"""<div class="page">
-  <div class="phead"><span class="pnum">4</span><h2>이번 달 강점 · 다음 달 운영 제안</h2></div>
+  <div class="sechead"><span class="secnum" style="background:#0f766e;">4</span><h2>이번 달 강점 · 다음 달 운영 제안</h2></div>
   <div style="font-size:9.8pt;font-weight:700;margin:2.5mm 0 2mm;color:#0f172a;">현재 잘 잡혀 있는 강점</div>
   {hi_html}
   <div style="font-size:9.8pt;font-weight:700;margin:4mm 0 2mm;color:#0f172a;">다음 달 추가 운영 포인트</div>
