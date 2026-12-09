@@ -263,6 +263,13 @@ def delete_report(folder_path: str) -> bool:
                 pdf.unlink()
             except Exception:
                 pass
+    if p.name.endswith("_관리"):
+        care_pdf = root / f"{p.name[:-3]}_관리리포트.pdf"
+        if care_pdf.exists():
+            try:
+                care_pdf.unlink()
+            except Exception:
+                pass
     shutil.rmtree(p, ignore_errors=True)
     return True
 
