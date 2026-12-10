@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -191,6 +192,69 @@ def _norm_kr(s: str) -> str:
     return re.sub(r"[\s\u00b7\u318d·]", "", str(s or "")).lower()
 
 
+# ------------------------------------------------- 네이버 플레이스 화면이 그려졌는지
+PLACE_URL_RE = re.compile(r"^https?://m\.place\.naver\.com/", re.I)
+# 본문에 이 글자가 2개 이상 실제로 보이면 '플레이스 화면이 그려진 것'으로 본다.
+PLACE_MARKERS = ("홈", "정보", "리뷰", "사진", "지도", "주변", "길찾기", "저장", "전화", "예약", "소개")
+PLACE_LOADING_HINTS = ("불러오는 중", "불러오고 있습니다", "로딩 중", "잠시만 기다려")
+PLACE_TEXT_MIN = 120      # 회색 스켈레톤(빈 로딩 박스) 상태는 본문 글자가 이보다도 짧다
+
+
+def is_place_url(url: str) -> bool:
+    return bool(PLACE_URL_RE.match(str(url or "").strip()))
+
+
+def place_page_ready(text: str, name: str = "", min_len: int = PLACE_TEXT_MIN) -> bool:
+    """모바일 플레이스 화면이 실제로 그려졌는지 글자로 판단한다.
+
+    회색 스켈레톤은 본문 글자가 거의 없고 탭 이름도 보이지 않는다.
+    업체명이 보이거나 탭 이름(홈·정보·리뷰·사진·지도·길찾기·저장·전화 …)이 2개 이상 보이면
+    손님이 보는 화면이 그려진 것으로 본다.
+    """
+    t = str(text or "").strip()
+    if len(t) < int(min_len):
+        return False
+    if any(h in t for h in PLACE_LOADING_HINTS) and len(t) < 400:
+        return False
+    if len(t) >= 1000:          # 글자가 이만큼 있으면 빈 화면은 아니다
+        return True
+    marks = sum(1 for m in PLACE_MARKERS if m in t)
+    nn = _norm_kr(name)
+    if nn and nn in _norm_kr(t):
+        marks += 2
+    return marks >= 2
+
+
+def looks_blank_image(path, *, edge_min: float = 5.5, std_min: float = 10.0,
+                      bytes_min: int = 12000) -> bool:
+    """저장된 캡처가 사실상 빈 화면(회색 스켈레톤·흰 화면)인지 본다.
+
+    흰 화면은 가장자리 신호도 거의 없고 밝기도 평평하다(윤곽 평균 ~4, 표준편차 ~0).
+    회색 스켈레톤도 비슷하게 평평하지만, 글자가 있는 진짜 화면은 확실히 다르다.
+    두 값(가장자리·표준편차)이 모두 낮을 때만 빈 화면으로 본다 — 진짜 캡처를 버리지 않도록.
+    Pillow 가 없으면 파일 크기로 대신 본다.
+    """
+    p = Path(path)
+    try:
+        size = p.stat().st_size
+    except OSError:
+        return True
+    if size < 3000:
+        return True
+    try:
+        from PIL import Image, ImageFilter, ImageStat
+        with Image.open(p) as im:
+            g = im.convert("L")
+            w, h = g.size
+            scale = 400.0 / max(w, h, 1)
+            small = g.resize((max(1, int(w * scale)), max(1, int(h * scale))))
+            edge = float(ImageStat.Stat(small.filter(ImageFilter.FIND_EDGES)).mean[0])
+            std = float(ImageStat.Stat(small.resize((40, 80))).stddev[0])
+        return edge < edge_min and std < std_min
+    except Exception:
+        return size < bytes_min
+
+
 def _clean_blog_id(raw: str) -> str:
     v = str(raw or "").strip().strip("'\"")
     m = _BLOG_HREF_RE.search(v)
@@ -373,6 +437,22 @@ class BrowserSession:
         return ("() => ((document.body ? document.body.innerText : '') || '').length >= " + str(int(n)))
 
     @staticmethod
+    def _js_place_ready(name: str = "", min_len: int = PLACE_TEXT_MIN) -> str:
+        """플레이스 화면이 실제로 그려졌는지(스켈레톤이 아닌지) 브라우저 안에서 확인하는 조건식."""
+        return (
+            "() => { const t = ((document.body ? document.body.innerText : '') || '').trim();"
+            f" if (t.length < {int(min_len)}) return false;"
+            f" if ({json.dumps(list(PLACE_LOADING_HINTS), ensure_ascii=False)}.some((h) => t.includes(h))"
+            " && t.length < 400) return false;"
+            " if (t.length >= 1000) return true;"
+            f" let n = 0; for (const m of {json.dumps(list(PLACE_MARKERS), ensure_ascii=False)})"
+            " if (t.includes(m)) n += 1;"
+            f" const nm = {json.dumps(_norm_kr(name), ensure_ascii=False)};"
+            " if (nm && t.replace(/\\s+/g, '').includes(nm)) n += 2;"
+            " return n >= 2; }"
+        )
+
+    @staticmethod
     def _js_google_ready() -> str:
         """구글 지도: 검색 결과 블록(별점·리뷰 수)이 하나라도 그려지면 준비된 것으로 본다."""
         return ("() => { const t = (document.body ? document.body.innerText : '') || ''; "
@@ -404,6 +484,25 @@ class BrowserSession:
                 pass
         return ok
 
+    def _wait_place_ready(self, page, *, place_name: str = "", timeout_ms: int = 2500,
+                          step_ms: int = 250) -> bool:
+        """플레이스 본문이 실제로 그려질 때까지 짧게 나눠 기다린다(다 그려지면 바로 넘어간다)."""
+        js = self._js_place_ready(place_name)
+        waited = 0
+        while True:
+            try:
+                if page.evaluate(js):
+                    return True
+            except Exception:
+                return False
+            if waited >= timeout_ms:
+                return False
+            try:
+                page.wait_for_timeout(step_ms)
+            except Exception:
+                return False
+            waited += step_ms
+
     def _open(self, page, url: str, *, wait_selector: str = "", wait_js: str = "",
               timeout_ms: int = 4500, settle_ms: int = 300, images_ms: int = 1500) -> bool:
         """페이지를 열고 핵심 요소가 뜰 때까지만 기다린다. 이미지 로딩은 짧게만 양보한다."""
@@ -425,10 +524,36 @@ class BrowserSession:
     def shot(self, url: str, path: Path, *, mobile: bool = True, wait_ms: int = 3500,
              full_page: bool = False, scroll_y: int = 0, click_text: str = "",
              wait_selector: str = "", wait_js: str = "", settle_ms: int = 350,
-             wait_timeout_ms: int = 4500, images_ms: int = 1500, retry_on_block: int = 1) -> bool:
+             wait_timeout_ms: int = 4500, images_ms: int = 1500, retry_on_block: int = 1,
+             place_name: str = "", place_check: bool | None = None,
+             blank_retry: int = 1) -> bool:
+        """한 화면을 캡처한다. 빈 화면(회색 스켈레톤·흰 화면)은 재촬영하고, 그래도 비면 False.
+
+        플레이스 주소(m.place.naver.com)는 본문이 실제로 그려졌는지(탭 이름·업체명이 보이는지)를
+        확인한 뒤에 찍고, 저장된 이미지가 사실상 단색이면 다시 기다렸다 재촬영한다.
+        이렇게 해야 빈 회색 캡처가 리포트 4쪽에 실리지 않는다.
+        """
         if not self.ok:
             return False
         page = self.page if mobile else self.desktop
+        is_place = is_place_url(url) if place_check is None else bool(place_check)
+
+        def _grab() -> tuple[bool, str]:
+            """지금 열린 화면에서 캡처한다(페이지를 다시 열지 않는다)."""
+            ready_page = True
+            if is_place:
+                ready_page = self._wait_place_ready(page, place_name=place_name, timeout_ms=2500)
+            if settle_ms:
+                page.wait_for_timeout(settle_ms)
+            try:
+                head = page.evaluate("() => (document.body ? document.body.innerText : '').slice(0, 3000)")
+            except Exception:
+                head = ""
+            page.screenshot(path=str(path), type="jpeg", quality=82, full_page=full_page)
+            ok = bool(path.exists() and path.stat().st_size > 3000)
+            if ok and is_place and not ready_page:
+                ok = False          # 스켈레톤인 채로는 유효한 캡처로 보지 않는다
+            return ok, head
 
         def _one() -> tuple[bool, str]:
             ready = self._open(page, url, wait_selector=wait_selector, wait_js=wait_js,
@@ -450,14 +575,7 @@ class BrowserSession:
                     page.wait_for_timeout(400)
                 except Exception:
                     pass
-            if settle_ms:
-                page.wait_for_timeout(settle_ms)
-            try:
-                head = page.evaluate("() => (document.body ? document.body.innerText : '').slice(0, 3000)")
-            except Exception:
-                head = ""
-            page.screenshot(path=str(path), type="jpeg", quality=82, full_page=full_page)
-            return (path.exists() and path.stat().st_size > 3000), head
+            return _grab()
 
         try:
             ok, head = _one()
@@ -467,7 +585,25 @@ class BrowserSession:
                 self.log(f"   네이버 요청 제한 안내가 떠서 {1.5 * tries:.1f}초 뒤 다시 엽니다.")
                 page.wait_for_timeout(int(1500 * tries))
                 ok, head = _one()
-            return ok
+            def _bad_capture(o: bool, h: str) -> bool:
+                """지금 저장된 캡처를 리포트에 쓰면 안 되는 상태인가."""
+                if not o:
+                    return False
+                if looks_blank_image(path):
+                    return True
+                return bool(is_place and not place_page_ready(h, place_name))
+
+            # 빈 화면·회색 스켈레톤이면 화면이 더 그려지도록 기다렸다 한 번 더 찍는다.
+            retries = 0
+            while _bad_capture(ok, head) and retries < max(0, int(blank_retry)):
+                retries += 1
+                self.log(f"   캡처가 아직 빈 화면(회색 스켈레톤)이라 기다렸다 다시 찍습니다 · {url}")
+                page.wait_for_timeout(1200 * retries)
+                ok, head = _grab()
+            if _bad_capture(ok, head):
+                self.log(f"   화면이 끝까지 그려지지 않아 빈 캡처를 쓰지 않습니다 · {url}")
+                return False
+            return bool(ok)
         except Exception as e:
             self.log(f"화면 캡처 실패 · {url} · {type(e).__name__}")
             return False
@@ -500,6 +636,11 @@ class BrowserSession:
             txt = page.inner_text("body", timeout=8000)
             page.screenshot(path=str(path), type="jpeg", quality=82)
             shot_ok = path.exists() and path.stat().st_size > min_shot_bytes
+            if shot_ok and looks_blank_image(path):
+                # 빈 화면이면 화면이 더 그려질 때까지 한 번만 더 기다렸다 다시 찍는다.
+                page.wait_for_timeout(1200)
+                page.screenshot(path=str(path), type="jpeg", quality=82)
+                shot_ok = path.exists() and not looks_blank_image(path)
             return txt, shot_ok
 
         try:

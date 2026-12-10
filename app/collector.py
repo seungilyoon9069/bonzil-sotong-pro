@@ -268,19 +268,25 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
                         shots["kakao"] = str(p)
                 except Exception as e:
                     log(f"   카카오맵 캡처 실패 · {type(e).__name__}")
-                # 플레이스 탭(핵심 내용이 뜨는 순간 바로 캡처)
+                # 플레이스 탭(핵심 내용이 실제로 그려지는 순간 바로 캡처)
+                # 본문 글자 수만 보고 찍다 보니, 본문이 오기 전에 회색 스켈레톤(빈 로딩 박스)이
+                # 4쪽_문제점에 그대로 실렸다. 이제는 업체명·탭 이름(홈·정보·리뷰·사진·길찾기·저장·전화)이
+                # 실제로 보일 때까지 기다리고, 저장한 이미지가 사실상 빈 화면이면 다시 찍는다.
+                place_name = place.get("name") or name
                 for tab, key, scroll, click, need_len in (("home", "home", 0, "", 520),
                                                           ("information", "info", 0, "소개", 800),
                                                           ("review", "review", 0, "", 900)):
                     try:
                         p = caps / f"place_{key}.jpg"
                         if bs.shot(f"https://m.place.naver.com/{ptype}/{pid}/{tab}", p, mobile=True,
-                                   wait_js=bs._js_text_len(need_len), wait_timeout_ms=6000,
-                                   scroll_y=scroll, click_text=click, settle_ms=450):
+                                   wait_js=bs._js_place_ready(place_name, min_len=need_len),
+                                   wait_timeout_ms=9000,
+                                   scroll_y=scroll, click_text=click, settle_ms=450,
+                                   place_name=place_name):
                             shots[key] = str(p)
                             log(f"   플레이스 {tab} 화면 저장")
                         else:
-                            log(f"   플레이스 {tab} 화면을 저장하지 못했습니다(접근 제한일 수 있음).")
+                            log(f"   플레이스 {tab} 화면을 저장하지 못했습니다(화면이 끝까지 그려지지 않음 · 접근 제한일 수 있음).")
                     except Exception as e:
                         log(f"   플레이스 {tab} 캡처 실패 · {type(e).__name__}")
                 # 블로그 리뷰 실시간 건수 확인 (/review/ugc)

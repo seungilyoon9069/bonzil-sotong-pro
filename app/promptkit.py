@@ -110,6 +110,7 @@ SCHEMA = """[출력 JSON 형식 — 키 이름을 그대로 쓴다]
 }
 개수: highlights 3, funnel 5, strengths 3, weaknesses 3, issues 2, copy_sets 4,
 checklist 7, recheck.rows 7, geo.dropout.order 3. 표는 3~4열·2~4행. bullets는 최대 3개.
+issues의 image는 캐처 키 중에서 고르되 두 문제가 같은 키를 쓰지 않는다(예: 1번 home, 2번 info 또는 review).
 checklist 각 항목에는 owner를 넣는다. 대표가 직접 고칠 수 있으면 "self",
 개발자·관리업체에 전달해야 하면 "dev".
 """

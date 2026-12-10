@@ -320,17 +320,36 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
     while len(issues) < 2:
         issues.append({"title": "", "body": "", "bullets": [], "image": "", "key": "", "caption": "", "table": None, "note": ""})
     if not issues[0]["image"] and figures:
-        k = next(iter(figures))
+        # 손님이 실제로 보는 화면(플레이스 탭)을 먼저 쓰고, 없으면 다른 캡처를 쓴다.
+        k = next((x for x in ("home", "info", "review", "booking", "google", "kakao") if x in figures),
+                 next(iter(figures)))
         issues[0]["image"] = figures[k]["file"]
         issues[0]["key"] = k
         issues[0]["caption"] = issues[0]["caption"] or figures[k]["caption"]
     if not issues[1]["image"]:
-        for k in ("info", "review", "booking", "google"):
-            if k in figures:
+        # 1번 문제와 같은 화면을 쓰지 않는다(같은 캐처가 두 번 실리면 문제가 하나로 보인다).
+        for k in ("home", "info", "review", "booking", "google", "kakao"):
+            if k in figures and k != issues[0].get("key"):
                 issues[1]["image"] = figures[k]["file"]
                 issues[1]["key"] = k
                 issues[1]["caption"] = issues[1]["caption"] or figures[k]["caption"]
                 break
+    if issues[0]["key"] and issues[0]["key"] == issues[1]["key"]:
+        # 둘 다 같은 캐처(예: info)를 가리키면, 남은 캐처 중 하나로 바꾼다.
+        old_cap = figures[issues[0]["key"]]["caption"]
+        swap = next((k for k in ("home", "info", "review", "booking", "google", "kakao")
+                     if k in figures and k != issues[0]["key"]), "")
+        if not swap:
+            swap = next((k for k in figures if k != issues[0]["key"]), "")
+        if swap:
+            if not issues[1]["caption"] or issues[1]["caption"] == old_cap:
+                issues[1]["caption"] = figures[swap]["caption"]
+            issues[1]["image"] = figures[swap]["file"]
+            issues[1]["key"] = swap
+        else:
+            issues[1]["image"] = ""
+            issues[1]["key"] = ""
+            issues[1]["caption"] = ""
 
     # 복붙 문안
     copy_sets = []
