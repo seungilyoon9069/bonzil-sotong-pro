@@ -86,19 +86,18 @@ def homepage_rows(facts: dict) -> list[dict]:
     imgs = to_int(site.get("images"))
     noalt = to_int(site.get("images_no_alt"))
     out = [
-        {"label": "검색 제목", "value": f"{clamp(title, 34)} ({len(title)}자)", "judge": j(20 <= len(title) <= 45, bool(title))},
-        {"label": "본문 큰 제목", "value": (clamp(h1, 30) if h1 else "없음") + f" · 소제목 {site.get('h2_count', 0)}개", "judge": j(bool(h1) and site.get("h1_count") == 1)},
-        {"label": "검색 요약 설명", "value": (clamp(desc, 32) if desc else "없음") + f" ({len(desc)}자)", "judge": j(60 <= len(desc) <= 120, bool(desc))},
-        {"label": "공유 미리보기", "value": ("대표 주소 지정됨" if site.get("canonical") else "대표 주소 미지정")
-         + " · " + ("카톡·SNS 미리보기 있음" if site.get("og_title") else "미리보기 없음"), "judge": j(bool(site.get("canonical")) and bool(site.get("og_title")), bool(site.get("canonical")))},
-        {"label": "AI 검색 허용", "value": ("차단됨 (" + ", ".join(blocked) + ")") if blocked else "AI 검색봇 허용", "judge": j(not blocked, not blocked)},
-        {"label": "검색 수집 파일", "value": (f"페이지 지도 {site.get('sitemap_urls', 0)}개" if site.get("sitemap") else "페이지 지도 없음")
+        {"label": "검색에 뜨는 제목", "value": f"{clamp(title, 34)} ({len(title)}자)", "judge": j(20 <= len(title) <= 45, bool(title))},
+        {"label": "첫 화면 큰 제목", "value": (clamp(h1, 30) if h1 else "없음") + f" · 소제목 {site.get('h2_count', 0)}개", "judge": j(bool(h1) and site.get("h1_count") == 1)},
+        {"label": "검색 아래 소개글", "value": (clamp(desc, 32) if desc else "없음") + f" ({len(desc)}자)", "judge": j(60 <= len(desc) <= 120, bool(desc))},
+        {"label": "카톡·SNS 공유 미리보기", "value": ("대표 주소 지정됨" if site.get("canonical") else "대표 주소 미지정")
+         + " · " + ("미리보기 있음" if site.get("og_title") else "미리보기 없음"), "judge": j(bool(site.get("canonical")) and bool(site.get("og_title")), bool(site.get("canonical")))},
+        {"label": "챗GPT·AI 검색 허용", "value": ("차단됨 (카페·블로그 설정 때문에 AI가 못 읽음)") if blocked else "AI 검색 열려 있음", "judge": j(not blocked, not blocked)},
+        {"label": "검색엔진 안내 파일", "value": (f"전체 목록 {site.get('sitemap_urls', 0)}개" if site.get("sitemap") else "전체 페이지 목록 없음")
          + (" · 안내 파일 있음" if site.get("robots_txt") else " · 안내 파일 없음"), "judge": j(bool(site.get("sitemap")))},
-        {"label": "업체 정보 코드", "value": ("적용됨 (" + ", ".join(schemas[:3]) + ")" if schemas else "없음"), "judge": j(bool(schemas))},
+        {"label": "업체 정보 자동 표기", "value": ("적용됨 (" + ", ".join(schemas[:3]) + ")" if schemas else "미설정 (업종·주소 자동 인식 안 됨)"), "judge": j(bool(schemas))},
         {"label": "사진 설명 글", "value": f"{imgs}장 중 {noalt}장 비어 있음", "judge": j(imgs > 0 and noalt == 0, imgs > 0 and noalt / max(imgs, 1) < 0.3)},
-        {"label": "예약·전화 버튼", "value": f"행동 유도 버튼 {site.get('cta_count', 0)}개 · 전화 {site.get('tel_links', 0)} · 예약 {site.get('booking_links', 0)}", "judge": j(site.get("cta_count", 0) > 0 and site.get("tel_links", 0) > 0, site.get("cta_count", 0) > 0)},
-        {"label": "방문자 통계", "value": ("구글 통계(GA4) 있음" if site.get("has_ga4") else "방문자 통계 없음")
-         + (" · 네이버 분석 있음" if site.get("has_naver_analytics") else ""), "judge": j(site.get("has_ga4") or site.get("has_gtm"))},
+        {"label": "바로 전화·예약 버튼", "value": f"바로 누르는 버튼 {site.get('cta_count', 0)}개 · 전화 {site.get('tel_links', 0)} · 예약 {site.get('booking_links', 0)}", "judge": j(site.get("cta_count", 0) > 0 and site.get("tel_links", 0) > 0, site.get("cta_count", 0) > 0)},
+        {"label": "방문자 수 확인", "value": ("방문자 통계 연결됨" if (site.get("has_ga4") or site.get("has_naver_analytics")) else "방문자 통계 없음"), "judge": j(site.get("has_ga4") or site.get("has_gtm"))},
     ]
     return out
 
@@ -142,20 +141,19 @@ def dropout(facts: dict) -> dict:
     sns_only = is_sns_url(site.get("final_url") or site.get("url") or "")
     has_real_site = bool(site.get("ok")) and not sns_only
     citation_items = [
-        {"label": "검색 수집", "state": ("막힘" if blocked or site.get("noindex") else "통과" if has_real_site else "확인 필요"),
-         "desc": ("AI 검색봇이 차단되어 있습니다." if blocked else
-                  "검색 제외 설정이 걸려 있습니다." if site.get("noindex") else
+        {"label": "검색 열림 여부", "state": ("막힘" if blocked or site.get("noindex") else "통과" if has_real_site else "확인 필요"),
+         "desc": ("네이버 카페 등 검색 차단 상태라 챗GPT·AI가 글을 못 읽습니다." if (blocked or site.get("noindex")) else
                   "자사 홈페이지가 없어 플레이스·지도 정보만 수집됩니다." if not has_real_site else
                   "검색 수집에 막힌 곳이 없습니다.")},
-        {"label": "인용 문장", "state": ("통과" if len(desc) >= 600 and "Q." in desc else "부분" if desc else "미흡"),
-         "desc": (f"상세설명 {fmt_int(p.get('description_chars'))}자, FAQ " + ("있음" if "Q." in desc else "없음") + ".") if desc else "AI가 그대로 인용할 문장이 없습니다."},
-        {"label": "업체 정보 코드", "state": ("통과" if (has_real_site and site.get("schema_types")) else "미흡" if has_real_site else "확인 필요"),
-         "desc": (", ".join(site.get("schema_types") or []) or "AI가 바로 읽는 업체 정보 코드가 없습니다.") if has_real_site else "자사 홈페이지가 없어 확인할 수 없습니다."},
-        {"label": "최신성", "state": ("통과" if p.get("news") and (p["news"][0].get("date") or "") >= "20260101" else "부분"),
-         "desc": (f"최근 소식 {p['news'][0].get('date', '')}." if p.get("news") else "최근 소식이 없습니다.")},
+        {"label": "AI가 읽을 소개글", "state": ("통과" if len(desc) >= 600 and "Q." in desc else "부분" if desc else "미흡"),
+         "desc": (f"상세설명 {fmt_int(p.get('description_chars'))}자, 자주 묻는 질문 " + ("있음" if "Q." in desc else "없음") + ".") if desc else "AI가 읽고 추천할 소개 문장이 없습니다."},
+        {"label": "업체 정보 자동 표기", "state": ("통과" if (has_real_site and site.get("schema_types")) else "미흡" if has_real_site else "확인 필요"),
+         "desc": ("업체 정보 표기 적용됨." if site.get("schema_types") else "홈페이지에 상호·주소·전화 자동 표기가 없습니다.") if has_real_site else "자사 홈페이지가 없어 확인할 수 없습니다."},
+        {"label": "최근 소식", "state": ("통과" if p.get("news") and (p["news"][0].get("date") or "") >= "20260101" else "부분"),
+         "desc": (f"최근 소식 {p['news'][0].get('date', '')}." if p.get("news") else "최근 올라온 소식이 없습니다.")},
     ]
     map_items = [
-        {"label": "Google 비즈니스", "state": ("통과" if g.get("found") and g.get("phone") else "부분" if g.get("found") else "확인 필요"),
+        {"label": "구글 지도", "state": ("통과" if g.get("found") and g.get("phone") else "부분" if g.get("found") else "확인 필요"),
          "desc": (f"이름 {g.get('name')} / 분류 {g.get('category') or '없음'}." if g.get("found") else "구글 지도에서 업체를 확인하지 못했습니다.")},
         {"label": "네이버 플레이스", "state": ("통과" if p.get("virtual_phone") and to_int(p.get("review_visitor")) >= 10 else "부분"),
          "desc": (f"리뷰 {p.get('review_visitor', 0)}건 · 0507 " + ("있음" if p.get("virtual_phone") else "없음") + ".")},
@@ -170,12 +168,12 @@ def dropout(facts: dict) -> dict:
                   else "구글 지도에서 확인하지 못했습니다.")},
     ]
     return {
-        "citation": {"title": "본문 인용 탈락", "desc": "색인·문장·구조화 데이터에서 빠지는 경우", "items": citation_items},
-        "map": {"title": "지도 카드 탈락", "desc": "지도·비즈니스 정보에서 빠지는 경우", "items": map_items},
+        "citation": {"title": "AI 답변에서 빠지는 이유", "desc": "챗GPT·제미나이가 업체 설명을 못 읽거나 부족한 경우", "items": citation_items},
+        "map": {"title": "지도에서 빠지는 이유", "desc": "네이버·카카오·구글 지도에 업체 정보가 빠진 경우", "items": map_items},
         "order": [
-            "색인과 지도 등록을 먼저 맞춥니다. 여기가 막히면 나머지는 효과가 없습니다.",
-            "첫 화면에 인원·가격·지역을 담은 인용 문장을 넣습니다.",
-            "구조화 데이터와 최신 소식으로 사실을 확인해 줍니다.",
+            "먼저 구글 지도에 업체를 등록하고, 네이버·카카오 지도의 이름·전화번호를 똑같이 맞춥니다.",
+            "플레이스 상세설명 첫 줄에 지역·특징·이용 안내를 쉽게 적고, 자주 묻는 질문(Q&A)을 넣습니다.",
+            "네이버 카페·SNS 대신 검색이 열리는 홈페이지나 소개 페이지로 연결을 바꾸고 최근 소식을 올립니다.",
         ],
     }
 

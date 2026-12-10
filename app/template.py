@@ -415,7 +415,7 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
         "exists_homepage": bool((facts.get("homepage_audit") or {}).get("ok")) and not is_sns,
         "is_sns_only": is_sns,
         "homepage_url": site_url,
-        "home_title": "홈페이지 SEO · AI 검색 · 전환율 진단" if home_rows else "AI 검색 · 지도 노출 진단",
+        "home_title": "홈페이지 · AI 검색(챗GPT) · 문의 연결 진단" if home_rows else "AI 검색 · 지도 노출 진단",
         "home_rows": home_rows or place_rows,
         "home_verdict": r.get("homepage_verdict") or (geo.default_verdict(facts) if not home_rows else
             "홈페이지에서 확인한 값입니다. 검색 노출·AI 검색 허용·예약 버튼을 같은 기준으로 봤습니다."),
@@ -788,7 +788,7 @@ def page_score(d):
     return f"""
 <div class="page">
   {_runhead(d, 2)}
-  <div class="sechead"><span class="secnum">1</span><h2>종합 점수와 5단계 퍼널</h2></div>
+  <div class="sechead"><span class="secnum">1</span><h2>종합 점수와 손님 방문 순서별 진단</h2></div>
   <p class="lead" style="margin-bottom:3.4mm;">손님이 {"펜션을" if d.get("meta", {}).get("is_lodging", True) else "업체를"} 고르는 순서를 다섯 단계로 나눠 각 20점씩, 100점 만점으로 매겼습니다. 각 항목은 화면에서 확인한 값으로만 계산했습니다.</p>
   <div style="display:flex;align-items:center;gap:6mm;border:0.6pt solid #E1E6ED;border-radius:2.6mm;padding:4.4mm 5.4mm;background:#FBFCFD;margin-bottom:4.2mm;">
     <div style="flex:0 0 auto;white-space:nowrap;font-size:33pt;font-weight:700;color:#C0392B;line-height:1;letter-spacing:-0.04em;">{s["total"]}<span style="font-size:11pt;color:#9AA6B6;font-weight:600;"> / 100</span></div>
@@ -852,7 +852,7 @@ def page_compare(d):
     {map_rows}
   </table>
   {maps}
-  <div class="notebox" style="margin-top:3.2mm;"><b>AI 검색(GEO) 관점</b> — {rich(clamp(d["geo"]["verdict"], 190))} 자세한 표는 5쪽에 있습니다.</div>
+  <div class="notebox" style="margin-top:3.2mm;"><b>AI 검색(챗GPT·제미나이) 진단</b> — {rich(clamp(d["geo"]["verdict"], 190))} 자세한 표는 5쪽에 있습니다.</div>
   {_footer(d, 3)}
 </div>"""
 
