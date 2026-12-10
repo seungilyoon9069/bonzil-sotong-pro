@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from . import geo
-from .util import clamp, date_ko, date_short, fmt_int, pct, to_int
+from .util import clamp, date_ko, date_short, fmt_int, is_lodging, pct, to_int
 
 STAGES = [
     ("① 노출", "검색·지도 등록"),
@@ -199,8 +199,9 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
     def row(label, vals):
         crows.append({"label": label, "values": vals})
 
-    cat_t = place.get("category") or "펜션"
-    cat_t_disp = f"__{cat_t} (펜션 변경 권장)__" if "민박" in cat_t else cat_t
+    lodging = is_lodging(place)
+    cat_t = place.get("category") or ("펜션" if lodging else "업체")
+    cat_t_disp = f"__{cat_t} (펜션 변경 권장)__" if (lodging and "민박" in cat_t) else cat_t
     row("대표 업종", [cat_t_disp] + [c.get("category") or "-" for c in comps[:3]])
 
     loc_t = place.get("road_address") or place.get("address") or ""
@@ -288,7 +289,7 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
         "review": "네이버 플레이스 리뷰 탭 — 방문자 리뷰와 키워드 통계입니다.",
         "kakao": "카카오맵 — 검색 결과와 전화번호 표시 상태입니다.",
         "google": "구글 지도 — 이름·분류·전화·사진 칸의 상태입니다.",
-        "booking": "네이버 예약 — 객실과 요금 안내 화면입니다.",
+        "booking": "네이버 예약 — 객실과 요금 안내 화면입니다." if lodging else "네이버 예약 — 예약 가능 항목과 안내 화면입니다.",
     }
     for key, path in fig_meta.items():
         if path:
@@ -500,6 +501,7 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
                                  + ", AI 검색 3곳"),
             "compare_names": " · ".join([c for c in headers[1:] if c]) or "경쟁사 확인 필요",
             "keyword": keyword,
+            "is_lodging": lodging,
         },
         "cover": {
             "lead1": r.get("cover_lead1") or "손님이 찾아 예약하기까지를 다섯 단계로 나눠 점수로 매겼습니다.",
@@ -787,7 +789,7 @@ def page_score(d):
 <div class="page">
   {_runhead(d, 2)}
   <div class="sechead"><span class="secnum">1</span><h2>종합 점수와 5단계 퍼널</h2></div>
-  <p class="lead" style="margin-bottom:3.4mm;">손님이 펜션을 고르는 순서를 다섯 단계로 나눠 각 20점씩, 100점 만점으로 매겼습니다. 각 항목은 화면에서 확인한 값으로만 계산했습니다.</p>
+  <p class="lead" style="margin-bottom:3.4mm;">손님이 {"펜션을" if d.get("meta", {}).get("is_lodging", True) else "업체를"} 고르는 순서를 다섯 단계로 나눠 각 20점씩, 100점 만점으로 매겼습니다. 각 항목은 화면에서 확인한 값으로만 계산했습니다.</p>
   <div style="display:flex;align-items:center;gap:6mm;border:0.6pt solid #E1E6ED;border-radius:2.6mm;padding:4.4mm 5.4mm;background:#FBFCFD;margin-bottom:4.2mm;">
     <div style="flex:0 0 auto;white-space:nowrap;font-size:33pt;font-weight:700;color:#C0392B;line-height:1;letter-spacing:-0.04em;">{s["total"]}<span style="font-size:11pt;color:#9AA6B6;font-weight:600;"> / 100</span></div>
     <div style="flex:0 0 auto;white-space:nowrap;background:#C0392B;color:#fff;border-radius:1.8mm;font-size:12pt;font-weight:700;padding:1.8mm 3.6mm;">{esc(s["grade"])} 등급</div>
@@ -1158,12 +1160,12 @@ def page_blog(d):
       <ul class="plain" style="margin-top:1.4mm;font-size:8.1pt;">
         <li>손님은 플레이스만 보고 정하지 않습니다. 지역 검색 후 블로그탭에서 실제 후기·시설 사진을 읽고 비교합니다.</li>
         <li>블로그탭 20위 안에 글이 없으면 검색 유입이 플레이스 한 곳에만 묶여, 플레이스 순위가 흔들리면 예약도 같이 줄어듭니다.</li>
-        <li>체험단·기자단 글이 없으면 경쟁 펜션과 비교할 재료가 적어 보여, 같은 조건이면 먼저 고르게 됩니다.</li>
+        <li>체험단·기자단 글이 없으면 경쟁 {"펜션과" if d.get("meta", {}).get("is_lodging", True) else "업체와"} 비교할 재료가 적어 보여, 같은 조건이면 먼저 고르게 됩니다.</li>
       </ul>
     </div>
     <div class="notebox blue" style="flex:1;"><b>보강 방향</b>
       <ul class="plain" style="margin-top:1.4mm;font-size:8.1pt;">
-        <li>대표 키워드에 맞춘 블로그 글을 월 2~4건씩 꾸준히 발행합니다. 제목에 지역과 특징(독채·풀빌라·온수풀)을 함께 넣습니다.</li>
+        <li>대표 키워드에 맞춘 블로그 글을 월 2~4건씩 꾸준히 발행합니다. 제목에 지역과 특징({"독채·풀빌라·온수풀" if d.get("meta", {}).get("is_lodging", True) else "핵심 특징·서비스"})을 함께 넣습니다.</li>
         <li>체험단·기자단을 붙여 상위 20위 안에 실제 후기를 올립니다. 후기 글은 사진과 시설 설명을 플레이스와 같게 맞춥니다.</li>
         <li>글마다 예약 링크와 전화 문의를 넣어, 블로그에서 들어온 손님이 바로 문의로 이어지게 합니다.</li>
       </ul>
@@ -1192,7 +1194,7 @@ def page_blog(d):
   </div>
   <div class="closing" style="margin-top:5mm;">
     <div class="t">블로그탭은 손님이 예약 전에 마지막으로 비교하는 자리입니다</div>
-    <div class="d">20위 안에 읽을 글이 생기면 플레이스에서 들어온 손님도 다른 펜션으로 빠지지 않습니다.<br>다음 진단에 이 자리에 순위가 들어오도록 함께 채우겠습니다. {esc(d["meta"]["author"])} · {esc(d["meta"]["author_phone"])}</div>
+    <div class="d">20위 안에 읽을 글이 생기면 플레이스에서 들어온 손님도 다른 {"펜션으로" if d.get("meta", {}).get("is_lodging", True) else "업체로"} 빠지지 않습니다.<br>다음 진단에 이 자리에 순위가 들어오도록 함께 채우겠습니다. {esc(d["meta"]["author"])} · {esc(d["meta"]["author_phone"])}</div>
   </div>"""
     if b.get("has_data"):
         lead = ("플레이스 검색과 별도로, 손님이 같은 키워드로 네이버 <b>블로그탭</b>을 열었을 때 "

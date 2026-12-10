@@ -9,7 +9,7 @@ import json
 import re
 
 from . import geo, identity
-from .util import clamp
+from .util import clamp, is_lodging
 
 SYSTEM_PERSONA = """너는 네이버 플레이스·지도 채널 진단을 쓰는 15년차 숙박업 마케팅 실무자다.
 판단 기준은 세 사람의 실무 원칙을 합친 것이다.
@@ -217,14 +217,24 @@ def site_digest(site: dict) -> dict:
 
 def build_prompt(facts: dict, settings: dict) -> str:
     digest = json.dumps(facts_digest(facts), ensure_ascii=False, indent=1)
-    name = (facts.get("place") or {}).get("name") or "진단 대상"
+    place = facts.get("place") or {}
+    name = place.get("name") or "진단 대상"
     author = f"{settings.get('company','')} {settings.get('author_name','')} {settings.get('author_title','')}".strip()
+    industry_note = ""
+    if not is_lodging(place):
+        cat = place.get("category") or "일반 업종"
+        industry_note = (
+            f"\n[업종 안내 — 일반 업종]\n"
+            f"이 업체는 숙박업이 아니라 '{cat}' 업종입니다. "
+            f"'펜션·숙소·객실·풀빌라·민박·야놀자·여기어때' 같은 숙박업 전용 표현을 절대 쓰지 말고, "
+            f"'{cat}' 업종 손님이 고를 때 보는 기준(서비스·메뉴·시설·예약/문의 동선·업종 특징 키워드 5개)으로 작성하세요.\n"
+        )
     return f"""{SYSTEM_PERSONA}
 
 아래 수집 사실만 근거로 '{name}'의 네이버 플레이스·지도 채널 진단 리포트 9쪽을 작성한다.
 쪽 구성: 1 표지 / 2 점수·퍼널 / 3 경쟁·지도 / 4 화면 문제 / 5 홈페이지·AI 검색 / 6 복붙 문안 / 7 체크리스트 / 8 키워드별 순위 / 9 블로그탭 상위 20위 노출.
 작성자: {author}
-
+{industry_note}
 [수집 사실]
 {digest}
 
@@ -287,9 +297,10 @@ def validate(report: dict, facts: dict) -> tuple[dict, list[str]]:
     if blog_raw is not None and not str(r.get("blog_comment") or "").strip():
         warns.append("블로그탭 노출 소견(blog_comment)이 비어 있습니다. 9쪽은 수집값으로 채웁니다.")
 
-    # 민박 업종 자동 보정: 펜션 변경 권고를 누락하지 않도록 보강
-    cat = ((facts or {}).get("place") or {}).get("category") or ""
-    if "민박" in cat:
+    # 민박 업종 자동 보정: 숙박업에서 민박인 경우에만 펜션 변경 권고 보강
+    place = (facts or {}).get("place") or {}
+    cat = place.get("category") or ""
+    if is_lodging(place) and "민박" in cat:
         weaknesses = list(r.get("weaknesses") or [])
         if not any("민박" in str(w) or "업종" in str(w) for w in weaknesses):
             weaknesses.insert(0, "**업종 '민박' 등록** — '민박' 업종은 네이버 실시간 예약 사용이 제한되고 펜션 검색 노출에서도 불리해 '펜션'으로 변경해야 합니다.")

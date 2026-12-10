@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from .util import clamp, fmt_int, to_int
+from .util import clamp, fmt_int, search_category, to_int
 
 ENGINES = [("chatgpt", "ChatGPT"), ("gemini", "Gemini"), ("perplexity", "Perplexity")]
 
@@ -23,8 +23,7 @@ def queries_for(facts: dict) -> dict:
     q = facts.get("geo_queries") or {}
     keyword = (facts.get("input") or {}).get("keyword") or ""
     region = region_of(facts)
-    category = p.get("category") or "펜션"
-    search_cat = "펜션" if "민박" in category else category
+    search_cat = search_category(p)
     local = q.get("local") or (keyword if keyword else f"{region} {search_cat} 추천".strip())
     brand = q.get("brand") or f"{p.get('name') or '이 업체'} 어떤 곳이야?"
     return {"local": local, "brand": brand}

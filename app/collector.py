@@ -13,7 +13,7 @@ import urllib.parse
 from pathlib import Path
 
 from . import browser, config, maps, naver, net, searchad
-from .util import date_label, now, slug, to_int
+from .util import date_label, is_lodging, now, search_category, slug, to_int
 
 RECENT_REUSE_MIN = 15   # 같은 업체를 이 시간(분) 안에 수집했다면 그 결과를 그대로 쓴다
 
@@ -128,24 +128,33 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
 
     log("3/7 · 같은 키워드 경쟁사와 시장 통계")
     addr_for_kw = place.get("road_address") or place.get("address") or ""
-    cat = place.get("category") or "펜션"
-    search_cat = "펜션" if "민박" in cat else cat
+    lodging = is_lodging(place)
+    cat = place.get("category") or ("펜션" if lodging else "업체")
+    search_cat = search_category(place)
     area_kws = [
         k for k in _area_keywords(addr_for_kw, search_cat)
         if not k.replace(f" {search_cat}", "").strip().endswith(("면", "읍", "동", "리"))
     ]
-    # 업체 특징(한옥·독채·풀빌라·온수풀·애견 등) 조합 키워드도 함께 수집
+    # 업체 특징 조합 키워드도 함께 수집(숙박업은 한옥·독채·풀빌라 등, 일반 업종은 대표키워드)
     raw_tags = " ".join(place.get("keywords") or []) + " " + (place.get("description") or "") + " " + (place.get("name") or "")
     base_reg = area_kws[0].replace(f" {search_cat}", "").strip() if area_kws else ""
     if base_reg:
-        for feat in ("한옥", "독채", "풀빌라", "온수풀", "스파", "자쿠지", "애견", "키즈", "감성"):
-            if feat in raw_tags:
-                fk = f"{base_reg}{feat}{search_cat}"
-                if fk not in area_kws:
-                    area_kws.append(fk)
+        if lodging:
+            for feat in ("한옥", "독채", "풀빌라", "온수풀", "스파", "자쿠지", "애견", "키즈", "감성"):
+                if feat in raw_tags:
+                    fk = f"{base_reg}{feat}{search_cat}"
+                    if fk not in area_kws:
+                        area_kws.append(fk)
+        else:
+            for kw in (place.get("keywords") or [])[:4]:
+                kw_s = str(kw).strip()
+                if kw_s and kw_s != search_cat:
+                    fk = f"{base_reg} {kw_s}"
+                    if fk not in area_kws:
+                        area_kws.append(fk)
     if not keyword:
         keyword = area_kws[0] if area_kws else f"{_region_of(addr_for_kw)} {search_cat}".strip()
-        if "민박" in cat:
+        if lodging and "민박" in cat:
             log(f"   현재 업종이 '{cat}'이라 실제 손님 검색 기준인 '{keyword}'로 비교 검색합니다.")
         else:
             log(f"   키워드를 넣지 않아 '{keyword}'로 검색합니다.")

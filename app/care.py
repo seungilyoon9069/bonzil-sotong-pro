@@ -11,7 +11,7 @@ import shutil
 from pathlib import Path
 
 from . import browser, config, identity, template
-from .util import date_ko, date_short, fmt_int, now, safe_filename, to_int
+from .util import date_ko, date_short, fmt_int, is_lodging, now, safe_filename, to_int
 
 CARE_PAGE_NAMES = ["1쪽_표지", "2쪽_세팅점검", "3쪽_키워드노출", "4쪽_블로그노출", "5쪽_운영제안"]
 CARE_PAGE_NAMES_NO_BLOG = ["1쪽_표지", "2쪽_세팅점검", "3쪽_키워드노출", "4쪽_운영제안"]
@@ -115,7 +115,14 @@ def build_prompt(facts: dict, settings: dict) -> str:
     blog_kakao_note = (" [블로그탭_노출]에 상위 노출 키워드·순위가 있으면 '네이버 블로그탭에서 ○○ 검색 시 ○위 노출'처럼 "
                        "자연스럽게 한 줄 넣을 것.") if blog_lines else ""
 
-    return f"""당신은 숙박업 마케팅 전문 회사 '(주)본질을 더하다'의 담당 팀장입니다.
+    lodging = is_lodging(p)
+    role_desc = "숙박업 마케팅 전문 회사 '(주)본질을 더하다'" if lodging else "플레이스 마케팅 전문 회사 '(주)본질을 더하다'"
+    cat_label = p.get("category") or ("펜션" if lodging else "업체")
+    term_rule = ("'숙소'라는 단어 대신 업체명/펜션/풀빌라/캠핑장 등 업종 표현 사용."
+                 if lodging else
+                 f"펜션·숙소·객실·풀빌라·야놀자 같은 숙박업 표현을 절대 쓰지 말고, 업체명·{cat_label} 등 실제 업종에 맞는 표현을 사용할 것.")
+
+    return f"""당신은 {role_desc}의 담당 팀장입니다.
 아래 플레이스 정보는 **이미 정식 계약을 맺고 세팅·관리를 받고 있는 기존 고객 업체**의 현재 상태입니다.
 이 업체 대표님께 보내드릴 **월간/정기 관리 점검 리포트** 내용을 JSON으로만 출력하세요.
 
@@ -152,7 +159,7 @@ def build_prompt(facts: dict, settings: dict) -> str:
     {{"title": "다음 달 운영 포인트 2", "desc": "부드러운 제안 1~2문장", "timing": "다음 달"}},
     {{"title": "다음 달 운영 포인트 3", "desc": "부드러운 제안 1~2문장", "timing": "상시 관리"}}
   ],
-  "kakao_message": "대표님께 리포트 이미지와 함께 카톡으로 바로 복사·전달할 수 있는 완성본 문안. 모바일 카톡에서 읽기 쉽게 문단을 나누고(빈 줄 1줄), [1. 인사 및 이번 달 핵심 요약] → [2. 현재 잘 유지되고 있는 점(수치·키워드 근거)] → [3. 보완 포인트 및 앞으로의 운영 방향(구체적 실행 계획 2~3가지)] → [4. 마무리 인사·서명] 순서로 작성할 것{blog_kakao_note} 과장·이모티콘·느낌표 남발 금지, '숙소'라는 단어 대신 업체명/펜션/풀빌라/캠핑장 등 업종 표현 사용. 450~700자."
+  "kakao_message": "대표님께 리포트 이미지와 함께 카톡으로 바로 복사·전달할 수 있는 완성본 문안. 모바일 카톡에서 읽기 쉽게 문단을 나누고(빈 줄 1줄), [1. 인사 및 이번 달 핵심 요약] → [2. 현재 잘 유지되고 있는 점(수치·키워드 근거)] → [3. 보완 포인트 및 앞으로의 운영 방향(구체적 실행 계획 2~3가지)] → [4. 마무리 인사·서명] 순서로 작성할 것{blog_kakao_note} 과장·이모티콘·느낌표 남발 금지, {term_rule} 450~700자."
 }}"""
 
 
@@ -395,7 +402,7 @@ def _comment_box(title: str, text: str, *, top: float = 4.0) -> str:
 def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
     p = facts.get("place") or {}
     name = p.get("name") or (facts.get("input") or {}).get("business_name") or "관리 업체"
-    cat = p.get("category") or "숙박업"
+    cat = p.get("category") or ("숙박업" if is_lodging(p) else "업체")
     addr = p.get("road_address") or p.get("address") or ""
     rv = to_int(p.get("review_visitor"))
     rb = to_int(p.get("review_blog_cafe") or p.get("review_blog"))
@@ -507,7 +514,9 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
             bk_note = (f"실시간 예약 탭에서는 '{best.get('keyword') or ''}' 기준 "
                        f"{best.get('booking_rank')}위에 노출되고 있습니다.")
         else:
-            bk_note = "실시간 예약 탭 노출은 아직 순위권 밖입니다. 객실·요금 정보를 채우면 함께 올라갈 수 있습니다."
+            bk_note = ("실시간 예약 탭 노출은 아직 순위권 밖입니다. 객실·요금 정보를 채우면 함께 올라갈 수 있습니다."
+                       if is_lodging(p) else
+                       "실시간 예약 탭 노출은 아직 순위권 밖입니다. 예약·상품 정보를 채우면 함께 올라갈 수 있습니다.")
     else:
         bk_box = ('<div style="margin-top:3mm;padding:3mm 4mm;border-radius:9px;background:#fffbeb;'
                   'border:1px solid #fde68a;font-size:8.6pt;line-height:1.5;color:#92400e;font-weight:600;">'

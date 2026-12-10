@@ -155,3 +155,30 @@ def pct(part: int, whole: int) -> int:
         return max(0, min(100, round(part / whole * 100)))
     except Exception:
         return 0
+
+
+_LODGING_WORDS = (
+    "펜션", "풀빌라", "캠핑", "글램핑", "민박", "게스트하우스",
+    "모텔", "호텔", "리조트", "스테이", "한옥", "숙박", "콘도", "호스텔",
+)
+
+
+def is_lodging(place: dict | None) -> bool:
+    """숙박업 계열인지 판별한다(펜션·풀빌라·캠핑·민박·호텔 등)."""
+    p = place or {}
+    bt = str(p.get("business_type") or "").lower()
+    if bt in ("accommodation", "pension"):
+        return True
+    cat = str(p.get("category") or "")
+    return any(w in cat for w in _LODGING_WORDS)
+
+
+def search_category(place: dict | None) -> str:
+    """키워드 검색에 쓸 대표 업종명. 민박은 펜션, 일반 업종은 첫 카테고리를 돌려준다."""
+    p = place or {}
+    cat = str(p.get("category") or "").strip()
+    if is_lodging(p):
+        if not cat:
+            return "펜션"
+        return "펜션" if "민박" in cat else cat.split(",")[0].strip()
+    return cat.split(",")[0].strip() if cat else "업체"

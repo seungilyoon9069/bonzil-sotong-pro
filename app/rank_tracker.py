@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from . import collector, config, naver, searchad
-from .util import now, to_int
+from .util import is_lodging, now, search_category, to_int
 
 TRACKER_DIR = config.DATA / "rank-tracker"
 
@@ -50,8 +50,8 @@ def _safe_pid(pid: str) -> str:
 
 def extract_keywords(place: dict, ugc_titles: list[str] | None = None) -> list[str]:
     addr = place.get("road_address") or place.get("address") or ""
-    cat = place.get("category") or "펜션"
-    search_cat = "펜션" if "민박" in cat else cat
+    lodging = is_lodging(place)
+    search_cat = search_category(place)
     area_kws = collector._area_keywords(addr, search_cat)
 
     # 읍·면 단위 유령 키워드는 제외하고 시·군·도 및 인접 도시만 사용
@@ -68,7 +68,9 @@ def extract_keywords(place: dict, ugc_titles: list[str] | None = None) -> list[s
                 regions.append(nb)
 
     raw_tags = " ".join(place.get("keywords") or []) + " " + (place.get("description") or "") + " " + " ".join(ugc_titles or [])
-    feats = [f for f in _FEATURE_HINTS if f in raw_tags]
+    feats = [f for f in _FEATURE_HINTS if f in raw_tags] if lodging else [
+        str(k).strip() for k in (place.get("keywords") or []) if str(k).strip() and str(k).strip() != search_cat
+    ]
 
     kws: list[str] = []
     name = (place.get("name") or "").strip()
@@ -78,15 +80,16 @@ def extract_keywords(place: dict, ugc_titles: list[str] | None = None) -> list[s
     # 1) 핵심 지역 + 특징 조합 (띄어쓰기 없는 형태 우선: 애드로그 기준)
     for reg in regions[:3]:
         for feat in feats[:4]:
-            cand = f"{reg}{feat}{search_cat}"
+            cand = f"{reg}{feat}{search_cat}" if lodging else f"{reg} {feat}"
             if cand not in kws:
                 kws.append(cand)
-        if feats and f"{reg}{feats[0]}" not in kws:
+        if lodging and feats and f"{reg}{feats[0]}" not in kws:
             kws.append(f"{reg}{feats[0]}")
 
-    # 2) 지역 + 업종 / 숙소 / 추천
+    # 2) 지역 + 업종 / 추천 (숙박업만 '숙소' 포함)
+    suffixes = (search_cat, f"{search_cat}추천", "숙소") if lodging else (search_cat, f"{search_cat}추천")
     for reg in regions[:4]:
-        for suffix in (search_cat, f"{search_cat}추천", "숙소"):
+        for suffix in suffixes:
             cand = f"{reg}{suffix}"
             if cand not in kws:
                 kws.append(cand)
