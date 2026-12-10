@@ -623,7 +623,8 @@ def _window_rooms() -> list[str]:
                 if title in ("카카오톡", "KakaoTalk"):
                     return True
                 proc = _proc_name(hwnd)
-                if proc != "kakaotalk.exe" and "kakao" not in _class_name(hwnd):
+                cls = _class_name(hwnd)
+                if not (proc.startswith("kakaotalk") or "kakao" in cls or cls.startswith("eva")):
                     return True
                 seen.add(title.lower())
                 titles.append(title)
