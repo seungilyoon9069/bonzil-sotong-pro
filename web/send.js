@@ -6,7 +6,9 @@
   const App = window.App, $ = App.$, $$ = App.$$;
   const esc = App.util.escapeHtml;
   const state = App.state;
-  const sd = { materials: null, timer: null, running: false };
+  const sd = { materials: null, timer: null, running: false,
+               rooms: { items: [], windows: true }, picked: [], roomStates: {}, roomSig: '',
+               saveTimer: null, msgTimer: null, roomMsgTimer: null };
 
   function render() { loadState(); }
 
@@ -16,6 +18,7 @@
       renderStudio(d.studio);
       sd.materials = d.materials;
       renderMaterials(d.materials);
+      if (d.rooms) { sd.rooms = d.rooms; renderRooms(); }
       renderHistory(d.history || []);
       if (d.job) renderJob(d.job);
       if (d.job && d.job.state === 'running') startPoll();
@@ -122,6 +125,11 @@
       </div>`;
     }).join('');
     $$('#matGrid [data-label]').forEach(inp => { inp.onchange = () => saveLabels(); });
+    // 문구는 포커스를 벗어나거나 800ms 동안 손을 때면 조용하게 자동 저장한다.
+    $$('#matGrid textarea[data-text]').forEach(t => {
+      t.onchange = () => saveTextsQuiet();
+      t.oninput = () => scheduleTextSave();
+    });
     $$('#matGrid [data-copy-text]').forEach(b => b.onclick = async () => {
       const n = b.dataset.copyText;
       try {
@@ -252,27 +260,176 @@
   };
   $('#matSave').onclick = saveTexts;
   async function saveTexts() {
-    const texts = {};
-    $$('#matGrid textarea[data-text]').forEach(t => { texts[t.dataset.text] = t.value; });
+    clearTimeout(sd.saveTimer);
+    const texts = readTexts();
     try {
       const d = await App.api('/api/send/materials/save', { method: 'POST', body: { texts } });
       if (sd.materials) sd.materials.texts = d.texts;
-      $('#matMsg').textContent = '문구를 저장했습니다.';
+      setMatMsg('문구를 저장했습니다.', false);
       App.toast('25칸 문구를 저장했습니다.');
     } catch (e) { App.toast(e.message, true); }
   }
-  $('#matStart').onclick = async () => {
+
+  function readTexts() {
     const texts = {};
     $$('#matGrid textarea[data-text]').forEach(t => { texts[t.dataset.text] = t.value; });
+    return texts;
+  }
+
+  function setMatMsg(text, quiet) {
+    const el = $('#matMsg');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('saved', !!quiet);
+    clearTimeout(sd.msgTimer);
+    sd.msgTimer = setTimeout(() => {
+      if (el.textContent === text) { el.textContent = ''; el.classList.remove('saved'); }
+    }, 2600);
+  }
+
+  function scheduleTextSave() {
+    clearTimeout(sd.saveTimer);
+    sd.saveTimer = setTimeout(() => saveTextsQuiet(), 800);
+  }
+
+  async function saveTextsQuiet() {
+    clearTimeout(sd.saveTimer);
+    try {
+      const d = await App.api('/api/send/materials/save', { method: 'POST', body: { texts: readTexts() } });
+      if (sd.materials) sd.materials.texts = d.texts;
+      setMatMsg('자동 저장됨', true);
+    } catch (e) {
+      setMatMsg('자동 저장 실패 — 문구 저장 버튼을 눌러 주세요.', false);
+    }
+  }
+
+  /* ── 보낼 채팅방 ─────────────────────────────────────── */
+  function renderRooms() {
+    const list = $('#roomList');
+    if (!list) return;
+    const items = (sd.rooms && sd.rooms.items) || [];
+    const hint = $('#roomHint');
+    if (hint) hint.textContent = items.length
+      ? '여러 개를 고르면 고른 순서대로 차례로 보냅니다 · 보낸 방에는 완료 ✓ 표시가 남습니다'
+      : '목록이 비었습니다. PC 카톡에서 방을 열고 [열린 방 새로고침]을 누르거나 아래에 이름을 추가하세요.';
+    if (!items.length) {
+      list.innerHTML = '<div class="empty small">아직 저장된 채팅방이 없습니다.</div>';
+    } else {
+      list.innerHTML = items.map(r => {
+        const on = sd.picked.includes(r.name);
+        const st = sd.roomStates[r.name];
+        const badge = st === 'done' ? '<i class="rm-badge done">완료 ✓</i>'
+          : st === 'sending' ? '<i class="rm-badge run">보내는 중…</i>'
+          : st === 'waiting' ? '<i class="rm-badge run">대기</i>'
+          : st === 'error' ? '<i class="rm-badge err">실패</i>'
+          : st === 'stopped' ? '<i class="rm-badge err">중단</i>' : '';
+        return `<label class="room-item${on ? ' on' : ''}">
+          <input type="checkbox" data-room="${esc(r.name)}" ${on ? 'checked' : ''}>
+          <span class="rm-name" title="${esc(r.name)}">${esc(r.name)}</span>${badge}
+          <button type="button" class="rm-del" data-room-del="${esc(r.name)}" title="목록에서 지우기">×</button>
+        </label>`;
+      }).join('');
+    }
+    $$('#roomList input[data-room]').forEach(inp => {
+      inp.onchange = () => {
+        const name = inp.dataset.room;
+        if (inp.checked) { if (!sd.picked.includes(name)) sd.picked.push(name); }
+        else sd.picked = sd.picked.filter(n => n !== name);
+        renderRooms();
+      };
+    });
+    $$('#roomList [data-room-del]').forEach(b => {
+      b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); removeRoom(b.dataset.roomDel); };
+    });
+    updateStartLabel();
+  }
+
+  function updateStartLabel() {
+    const btn = $('#matStart');
+    if (!btn) return;
+    const n = sd.picked.length;
+    const typed = ($('#matRoom').value || '').trim();
+    btn.textContent = n > 1 ? `선택한 ${n}개 방 순서대로 보내기`
+      : (n === 1 || typed) ? '이 방으로 보내기'
+      : '순차 발송 시작 (방 직접 클릭)';
+  }
+
+  function roomMessage(text) {
+    const el = $('#roomMsg');
+    if (!el) return;
+    el.textContent = text;
+    clearTimeout(sd.roomMsgTimer);
+    sd.roomMsgTimer = setTimeout(() => { if (el.textContent === text) el.textContent = ''; }, 4000);
+  }
+
+  async function saveRoomNames(names) {
+    const d = await App.api('/api/send/rooms', { method: 'POST', body: { names } });
+    sd.rooms = d.rooms || { items: [], windows: true };
+    const alive = new Set((sd.rooms.items || []).map(r => r.name));
+    sd.picked = sd.picked.filter(n => alive.has(n));
+    renderRooms();
+  }
+
+  async function addRoom() {
+    const name = $('#roomNew').value.trim();
+    if (!name) return App.toast('추가할 방 이름을 입력하세요.', true);
+    const names = (sd.rooms.items || []).map(r => r.name);
+    if (!names.some(n => n.toLowerCase() === name.toLowerCase())) names.push(name);
+    try {
+      await saveRoomNames(names);
+      $('#roomNew').value = '';
+      if (!sd.picked.includes(name)) sd.picked.push(name);
+      renderRooms();
+      roomMessage(`'${name}' 을(를) 목록에 추가했습니다.`);
+    } catch (e) { App.toast(e.message, true); }
+  }
+
+  async function removeRoom(name) {
+    const names = (sd.rooms.items || []).map(r => r.name).filter(n => n !== name);
+    try {
+      await saveRoomNames(names);
+      delete sd.roomStates[name];
+      roomMessage(`'${name}' 을(를) 목록에서 지웠습니다.`);
+    } catch (e) { App.toast(e.message, true); }
+  }
+
+  $('#roomAdd').onclick = addRoom;
+  $('#roomNew').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addRoom(); } };
+  $('#matRoom').oninput = () => updateStartLabel();
+  $('#roomRefresh').onclick = async () => {
+    try {
+      const d = await App.api('/api/send/rooms/detect', { method: 'POST', body: {} });
+      sd.rooms = { items: d.items || [], windows: d.windows };
+      renderRooms();
+      const found = (d.detected || []).length;
+      roomMessage(found ? `열린 카톡 방 ${found}개를 읽었습니다.`
+        : (d.windows ? '열려 있는 카톡 방을 찾지 못했습니다. 방을 열고 다시 눌러 주세요.' : '이 PC에서는 열린 방 목록을 읽을 수 없습니다.'));
+    } catch (e) { App.toast(e.message, true); }
+  };
+
+  $('#matStart').onclick = async () => {
+    const texts = readTexts();
     if (!sd.materials || !sd.materials.root) return App.toast('사진 폴더를 먼저 연결하세요.', true);
-    if (!confirm('숙박업 자료를 순서대로 보낼까요?\n발송 중에는 카톡 창을 건드리지 마세요.')) return;
+    const typed = $('#matRoom').value.trim();
+    const rooms = sd.picked.length ? sd.picked.slice() : (typed ? [typed] : []);
+    const ask = rooms.length > 1
+      ? `${rooms.length}개 방에 같은 자료를 차례로 보냅니다.\n${rooms.map((r, i) => `${i + 1}) ${r}`).join('\n')}\n\n발송 중에는 카톡 창을 건드리지 마세요.`
+      : rooms.length === 1
+        ? `'${rooms[0]}' 방으로 보낼까요?\n발송 중에는 카톡 창을 건드리지 마세요.`
+        : '보낼 방을 고르지 않았습니다.\n시작하면 2초 안에 카톡에서 방을 직접 클릭해야 합니다.\n계속할까요?';
+    if (!confirm(ask)) return;
+    sd.roomStates = {};
+    rooms.forEach(r => { sd.roomStates[r] = 'waiting'; });
+    sd.roomSig = '';
+    renderRooms();
     try {
       const d = await App.api('/api/send/materials/start', {
         method: 'POST',
-        body: { root: sd.materials.root, texts, room: $('#matRoom').value.trim(), start: Number($('#matStartAt').value || 1) },
+        body: { root: sd.materials.root, texts, rooms, room: rooms.length ? '' : typed,
+                start: Number($('#matStartAt').value || 1) },
       });
       renderJob(d.job); startPoll();
-      App.toast('자료 발송을 시작했습니다.');
+      App.toast(rooms.length > 1 ? `${rooms.length}개 방 연속 발송을 시작했습니다.` : '자료 발송을 시작했습니다.');
     } catch (e) { App.toast(e.message, true); }
   };
 
@@ -286,6 +443,15 @@
     dot.className = 'job-dot' + (running ? ' run' : job.state === 'done' ? ' done' : job.state === 'error' ? ' err' : '');
     $('#jobState').textContent = { running: '발송 중', done: '완료', error: '오류', stopped: '중단', idle: '대기 중' }[job.state] || job.state || '대기 중';
     $('#jobPhase').textContent = job.phase || '';
+    if (Array.isArray(job.rooms) && job.rooms.length) {
+      const next = {};
+      job.rooms.forEach(r => { if (r && r.name) next[r.name] = r.state || ''; });
+      const sig = JSON.stringify(next);
+      if (sig !== sd.roomSig) { sd.roomSig = sig; sd.roomStates = next; renderRooms(); }
+      $('#jobRoom').textContent = job.roomTotal ? `방 ${job.roomIndex || 0}/${job.roomTotal}` : '';
+    } else {
+      $('#jobRoom').textContent = job.room ? `방 · ${job.room}` : '';
+    }
     $('#jobMessage').textContent = job.message || (running ? '진행 중입니다.' : '발송을 시작하면 진행 상황이 여기에 표시됩니다.');
     $('#jobText').textContent = job.sentText || 0;
     $('#jobImages').textContent = job.sentImages || 0;

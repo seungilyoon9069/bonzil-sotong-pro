@@ -4,6 +4,8 @@
 - 진행 상황은 exe 가 stdout 으로 내보내는 JSON 줄을 읽어 화면에 전달한다.
 - 중단은 원본과 같은 방식으로 '<입력파일>.stop' 파일을 만든다.
 - 발송 시작 후 12초에 죽이는 동작은 하지 않는다(원본의 간헐 멈춤 원인). 최대 30분까지 기다린다.
+- 채팅방은 앱이 직접 고른다. 열려 있는 PC 카톡 방 목록을 앱이 읽어 보여 주고,
+  고른 방마다 exe 를 차례로 호출하므로 발송 창이 닫히거나 다시 누를 일이 없다.
 """
 from __future__ import annotations
 
@@ -21,11 +23,14 @@ from . import config, studio
 
 LOCK = threading.RLock()
 JOB: dict = {"id": "", "kind": "", "state": "idle", "phase": "", "message": "", "log": [],
-             "sentText": 0, "sentImages": 0, "item": None, "started": ""}
+             "sentText": 0, "sentImages": 0, "item": None, "started": "",
+             "room": "", "rooms": [], "roomIndex": 0, "roomTotal": 0}
 PROC: subprocess.Popen | None = None
 STOP_FILE: Path | None = None
 INPUT_FILE: Path | None = None
 JOB_LOCK = threading.RLock()
+# 방 사이(다음 방으로 넘어가기 전) 중단을 즉시 알아채기 위한 신호.
+CANCEL = threading.Event()
 
 GROUP_SLOTS = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24]
 SLOT_COUNT = 25
@@ -265,10 +270,12 @@ def natural_key(name: str):
 # ---------------------------------------------------------------- 상태
 def _reset_job(kind: str) -> dict:
     with JOB_LOCK:
+        CANCEL.clear()
         JOB.clear()
         JOB.update({"id": uuid.uuid4().hex[:12], "kind": kind, "state": "running", "phase": "starting",
                     "message": "시작하는 중입니다.", "log": [], "sentText": 0, "sentImages": 0,
-                    "item": None, "started": datetime.now().isoformat(timespec="seconds")})
+                    "item": None, "started": datetime.now().isoformat(timespec="seconds"),
+                    "room": "", "rooms": [], "roomIndex": 0, "roomTotal": 0})
         return dict(JOB)
 
 
@@ -430,6 +437,8 @@ def stop() -> dict:
             return job_state()
         JOB["message"] = "중단을 요청했습니다."
         JOB["phase"] = "stopping"
+    # 지금 보내는 방은 .stop 파일로, 다음 방으로 넘어가는 것은 CANCEL 로 멈춘다.
+    CANCEL.set()
     try:
         if STOP_FILE:
             STOP_FILE.write_text("", encoding="utf-8")
@@ -473,6 +482,205 @@ def start_report(folder: str, room: str = "") -> dict:
     return _bg("report", work)
 
 
+# ---------------------------------------------------------------- 채팅방 목록
+def _rooms_path() -> Path:
+    return config.DATA / "lodging_rooms.json"
+
+
+def load_rooms() -> list[dict]:
+    """보낼 채팅방 목록 — 이름과 마지막 발송 시각만 남긴다(사라지지 않고 계속 쌓인다)."""
+    try:
+        data = json.loads(_rooms_path().read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    if isinstance(data, dict):
+        data = data.get("rooms")
+    if not isinstance(data, list):
+        return []
+    out, seen = [], set()
+    for item in data:
+        name = (item.get("name") if isinstance(item, dict) else item)
+        name = str(name or "").strip()
+        if not name or name.lower() in seen or len(name) > 80:
+            continue
+        seen.add(name.lower())
+        meta = item if isinstance(item, dict) else {}
+        out.append({
+            "name": name,
+            "added": str(meta.get("added") or ""),
+            "sentAt": str(meta.get("sentAt") or ""),
+            "count": int(meta.get("count") or 0),
+        })
+    return out
+
+
+def _write_rooms(rooms: list[dict]) -> list[dict]:
+    config.ensure_dirs()
+    try:
+        tmp = _rooms_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(rooms, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(_rooms_path())
+    except Exception:
+        pass
+    return rooms
+
+
+def save_rooms(names: list) -> list[dict]:
+    """화면에서 정한 순서 그대로 목록을 저장한다(지운 방은 빠진다)."""
+    old = {r["name"].lower(): r for r in load_rooms()}
+    now = datetime.now().isoformat(timespec="seconds")
+    out, seen = [], set()
+    for raw in (names or []):
+        name = str(raw or "").strip()
+        if not name or name.lower() in seen or len(name) > 80:
+            continue
+        seen.add(name.lower())
+        prev = old.get(name.lower()) or {}
+        out.append({"name": name, "added": prev.get("added") or now,
+                    "sentAt": prev.get("sentAt") or "", "count": int(prev.get("count") or 0)})
+    return _write_rooms(out)
+
+
+def remember_rooms(names: list) -> list[dict]:
+    """방금 보낸 방을 목록에 남긴다(다음에 또 고를 수 있게)."""
+    rooms = load_rooms()
+    index = {r["name"].lower(): r for r in rooms}
+    now = datetime.now().isoformat(timespec="seconds")
+    for raw in (names or []):
+        name = str(raw or "").strip()
+        if not name:
+            continue
+        hit = index.get(name.lower())
+        if hit:
+            hit["sentAt"] = now
+            hit["count"] = int(hit.get("count") or 0) + 1
+        else:
+            item = {"name": name, "added": now, "sentAt": now, "count": 1}
+            rooms.append(item)
+            index[name.lower()] = item
+    return _write_rooms(rooms)
+
+
+def _window_rooms() -> list[str]:
+    """열려 있는 PC 카톡 채팅방 창 제목을 읽는다(윈도우 전용, 실패하면 빈 목록)."""
+    if os.name != "nt":
+        return []
+    try:
+        import ctypes
+        from ctypes import wintypes
+    except Exception:
+        return []
+    titles: list[str] = []
+    seen: set[str] = set()
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        u32 = ctypes.WinDLL("user32", use_last_error=True)
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        u32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+        u32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        u32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        u32.IsWindowVisible.argtypes = [wintypes.HWND]
+
+        def _proc_name(hwnd) -> str:
+            pid = wintypes.DWORD()
+            u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if not pid.value:
+                return ""
+            handle = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+            if not handle:
+                return ""
+            try:
+                buf = ctypes.create_unicode_buffer(1024)
+                size = wintypes.DWORD(1024)
+                if not k32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                    return ""
+                return os.path.basename(buf.value).lower()
+            finally:
+                k32.CloseHandle(handle)
+
+        def _class_name(hwnd) -> str:
+            buf = ctypes.create_unicode_buffer(256)
+            u32.GetClassNameW(hwnd, buf, 256)
+            return buf.value.lower()
+
+        def _callback(hwnd, _lparam):
+            try:
+                if not u32.IsWindowVisible(hwnd):
+                    return True
+                length = u32.GetWindowTextLengthW(hwnd)
+                if length <= 0:
+                    return True
+                buf = ctypes.create_unicode_buffer(length + 1)
+                u32.GetWindowTextW(hwnd, buf, length + 1)
+                title = buf.value.strip()
+                if not title or title.lower() in seen:
+                    return True
+                if title in ("카카오톡", "KakaoTalk"):
+                    return True
+                proc = _proc_name(hwnd)
+                if proc != "kakaotalk.exe" and "kakao" not in _class_name(hwnd):
+                    return True
+                seen.add(title.lower())
+                titles.append(title)
+            except Exception:
+                return True
+            return True
+
+        u32.EnumWindows(WNDENUMPROC(_callback), 0)
+    except Exception:
+        return []
+    return titles
+
+
+def rooms_state() -> dict:
+    return {"items": load_rooms(), "windows": os.name == "nt"}
+
+
+def detect_rooms() -> dict:
+    """PC 카톡에 열려 있는 방을 읽어 목록에 더한다."""
+    found = _window_rooms()
+    rooms = load_rooms()
+    known = {r["name"].lower() for r in rooms}
+    now = datetime.now().isoformat(timespec="seconds")
+    added = 0
+    for name in found:
+        if name.lower() in known:
+            continue
+        rooms.append({"name": name, "added": now, "sentAt": "", "count": 0})
+        known.add(name.lower())
+        added += 1
+    if added:
+        rooms = _write_rooms(rooms)
+    return {"items": rooms, "detected": found, "added": added, "windows": os.name == "nt"}
+
+
+def _room_list(payload: dict) -> list[str]:
+    """이번 발송에서 보낼 방 이름(선택한 순서 그대로, 중복 없이)."""
+    names = []
+    raw = payload.get("rooms")
+    if isinstance(raw, list):
+        names += [str(r or "").strip() for r in raw]
+    names.append(str(payload.get("room") or "").strip())
+    out = []
+    for name in names:
+        if name and name not in out:
+            out.append(name)
+    if len(out) > 12:
+        raise SendError("한 번에 12개 방까지 보낼 수 있습니다.")
+    return out
+
+
+def _sleep_cancel(seconds: float) -> None:
+    end = time.time() + seconds
+    while time.time() < end and not CANCEL.is_set():
+        time.sleep(0.2)
+
+
 # ---------------------------------------------------------------- 숙박업 자료 발송
 def start_materials(payload: dict) -> dict:
     if busy():
@@ -512,21 +720,79 @@ def start_materials(payload: dict) -> dict:
         raise SendError("사진 폴더를 먼저 연결해 주세요.")
 
     def work():
+        rooms = _room_list(payload)
         _log(f"{len(items)}개 항목을 순서대로 보냅니다." + (f" (건너뜀: {', '.join(missing)})" if missing else ""))
-        room = (payload.get("room") or "").strip()
-        if room:
-            _log(f"채팅방 '{room}' 을(를) 찾습니다.")
-        else:
+        if not rooms:
             _log("2초 안에 보낼 카카오톡 채팅방을 클릭해 주세요.")
-        # 채팅방 이름이 있으면 exe 에 같이 넘긴다(없으면 예전처럼 목록만 넘긴다).
-        out = {"items": items, "room": room} if room else items
-        result = _run_queue(exe, "lodging", out, timeout=1800)
-        if room and not result:
-            raise SendError("이 발송 도구는 채팅방 자동 선택을 지원하지 않는 것 같습니다. "
-                            "[채팅방] 칸을 비우고 다시 시작하면 2초 안에 카톡방을 클릭하는 방식으로 보냅니다.")
-        return result
+            return _run_queue(exe, "lodging", items, timeout=1800)
+        return _send_materials_rooms(exe, items, rooms)
 
     return _bg("materials", work)
+
+
+def _send_materials_rooms(exe: Path, items: list, rooms: list[str]) -> dict:
+    """고른 방마다 같은 자료를 차례로 보낸다(방 하나가 실패해도 다음 방으로 계속)."""
+    total = len(rooms)
+    with JOB_LOCK:
+        JOB["rooms"] = [{"name": r, "state": "waiting", "message": ""} for r in rooms]
+        JOB["roomTotal"] = total
+        JOB["roomIndex"] = 0
+    remember_rooms(rooms)
+    failed: list[str] = []
+    done = 0
+    for idx, room in enumerate(rooms, 1):
+        if CANCEL.is_set():
+            break
+        with JOB_LOCK:
+            JOB["roomIndex"] = idx
+            JOB["room"] = room
+            JOB["rooms"][idx - 1]["state"] = "sending"
+            JOB["message"] = f"{idx}/{total} · '{room}' 으로 보내는 중입니다."
+            JOB["phase"] = "발송 중"
+        _log(f"[{idx}/{total}] '{room}' 으로 {len(items)}개 항목을 보냅니다.")
+        try:
+            result = _run_queue(exe, "lodging", {"items": items, "room": room}, timeout=1800)
+            if not result:
+                raise SendError("방을 찾지 못한 것 같습니다. 카톡에서 방 이름을 확인해 주세요.")
+        except SendError as e:
+            failed.append(room)
+            with JOB_LOCK:
+                JOB["rooms"][idx - 1]["state"] = "error"
+                JOB["rooms"][idx - 1]["message"] = str(e)
+            _log(f"[{idx}/{total}] '{room}' 실패 · {e}")
+            if CANCEL.is_set():
+                break
+            _sleep_cancel(1.5)
+            continue
+        if (result or {}).get("state") == "stopped":
+            with JOB_LOCK:
+                JOB["rooms"][idx - 1]["state"] = "stopped"
+            _log(f"[{idx}/{total}] '{room}' 발송을 중단했습니다.")
+            break
+        done += 1
+        with JOB_LOCK:
+            JOB["rooms"][idx - 1]["state"] = "done"
+            JOB["message"] = f"{idx}/{total} · '{room}' 완료 ✓"
+        _log(f"[{idx}/{total}] '{room}' 완료 ✓")
+        if CANCEL.is_set():
+            break
+        if idx < total:
+            _log(f"다음 방으로 넘어갑니다({idx + 1}/{total}).")
+            _sleep_cancel(2.0)
+
+    stopped = CANCEL.is_set()
+    if stopped:
+        msg = f"{total}개 방 중 {done}개 보냄 · 나머지는 중단했습니다."
+        _log(msg)
+        return {"state": "stopped", "message": msg}
+    if failed and done == 0:
+        raise SendError(f"{total}개 방 모두 발송하지 못했습니다. 방 이름과 카톡 창 상태를 확인해 주세요.")
+    if failed:
+        msg = f"{total}개 방 중 {done}개 완료, {len(failed)}개 실패({', '.join(failed)})."
+    else:
+        msg = f"{total}개 방에 모두 보냈습니다."
+    _log(msg)
+    return {"state": "done", "message": msg}
 
 
 def copy_text(number: int, text: str) -> dict:

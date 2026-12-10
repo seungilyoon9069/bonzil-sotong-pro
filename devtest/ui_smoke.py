@@ -452,6 +452,38 @@ def main() -> int:
         check(page.locator("#matGrid .slot").count() == 25, "칸 25개", page.locator("#matGrid .slot").count())
         check(page.locator("#matStartAt option").count() == 25, "시작 번호 25개")
         check(page.locator("#matGrid .slot-label").count() == 25, "칸 제목 수정 입력")
+
+        # ── 보낼 채팅방 목록 (여러 방 연속 발송)
+        check(page.locator("#roomList").count() == 1, "보낼 채팅방 목록 상자")
+        check(page.locator("#roomRefresh").is_visible() and page.locator("#roomAdd").is_visible(),
+              "열린 방 새로고침 · 목록 추가 버튼")
+        api("/api/send/rooms", {"names": []})
+        page.evaluate("() => App.state.pages.send.refresh()")
+        page.wait_for_timeout(600)
+        page.fill("#roomNew", "26.12.10 도휴")
+        page.click("#roomAdd")
+        page.wait_for_timeout(700)
+        check(page.locator('#roomList input[data-room]').count() == 1, "방 목록에 추가")
+        check(page.is_checked('#roomList input[data-room]'), "추가한 방 자동 선택")
+        check("이 방으로 보내기" in page.inner_text("#matStart"), "1개 선택 시 버튼 문구", page.inner_text("#matStart"))
+        page.fill("#roomNew", "멍때리개")
+        page.click("#roomAdd")
+        page.wait_for_timeout(700)
+        check(page.locator('#roomList input[data-room]').count() == 2, "방 두 개")
+        check("2개 방 순서대로" in page.inner_text("#matStart"), "여러 개 선택 시 버튼 문구", page.inner_text("#matStart"))
+        page.screenshot(path=str(SHOTS / "09b-send-rooms.png"), clip={"x": 0, "y": 0, "width": 1560, "height": 620})
+
+        # ── 문구 자동 저장 (포커스 아웃 · 800ms 디바운스)
+        before = api("/api/send/state")["materials"]["texts"].get("3", "")
+        page.fill('#matGrid textarea[data-text="3"]', "자동 저장 확인 문구")
+        page.wait_for_timeout(1500)
+        check("자동 저장됨" in page.inner_text("#matMsg"), "문구 자동 저장 안내", page.inner_text("#matMsg"))
+        saved = api("/api/send/state")["materials"]["texts"].get("3", "")
+        check(saved.startswith("자동 저장 확인"), "자동 저장이 서버에 반영", saved[:20])
+        page.fill('#matGrid textarea[data-text="3"]', before)
+        page.wait_for_timeout(1200)
+        api("/api/send/rooms", {"names": []})
+
         page.screenshot(path=str(SHOTS / "09-send.png"), full_page=True)
 
         # ── 알림 토글

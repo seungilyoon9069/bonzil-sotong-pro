@@ -722,7 +722,7 @@
 
         <section class="card job-card">
           <div class="card-head"><h3>발송 진행</h3><span class="muted" id="jobKind">대기</span></div>
-          <div class="job-state"><span class="job-dot" id="jobDot"></span><b id="jobState">대기 중</b><span class="muted" id="jobPhase"></span></div>
+          <div class="job-state"><span class="job-dot" id="jobDot"></span><b id="jobState">대기 중</b><span class="muted" id="jobPhase"></span><span class="muted" id="jobRoom"></span></div>
           <div class="job-message" id="jobMessage">발송을 시작하면 진행 상황이 여기에 표시됩니다.</div>
           <div class="job-counts"><div><b id="jobText">0</b><span>문구</span></div><div><b id="jobImages">0</b><span>사진</span></div><div><b id="jobItem">-</b><span>현재 번호</span></div></div>
           <pre class="job-log" id="jobLog"></pre>
@@ -739,10 +739,23 @@
           </div>
         </div>
         <div class="mat-root"><b>사진 폴더</b><span id="matRoot">연결 안 됨</span><button type="button" class="ghost small" id="matReveal">열기</button></div>
+        <div class="room-box">
+          <div class="room-head">
+            <b>보낼 채팅방</b>
+            <span class="muted" id="roomHint">PC 카톡에서 방을 열어 두면 목록에 나옵니다 · 여러 개를 고르면 순서대로 보냅니다</span>
+            <button type="button" class="ghost small" id="roomRefresh">열린 방 새로고침</button>
+          </div>
+          <div class="room-list" id="roomList"></div>
+          <div class="input-row room-add">
+            <input id="roomNew" placeholder="방 이름 직접 추가 (예: 26.12.10 도휴)" autocomplete="off" maxlength="80">
+            <button type="button" class="ghost" id="roomAdd">목록에 추가</button>
+            <span class="muted" id="roomMsg"></span>
+          </div>
+        </div>
         <div class="mat-grid" id="matGrid"></div>
         <div class="btn-row wrap mat-actions">
           <label class="inline">시작 번호 <select id="matStartAt"></select></label>
-          <label class="inline">채팅방 <input id="matRoom" placeholder="비우면 직접 클릭" class="w110"></label>
+          <label class="inline">직접 입력 <input id="matRoom" placeholder="목록에 없을 때만" class="w110"></label>
           <button type="button" class="ghost" id="matSave">문구 저장</button>
           <span class="muted" id="matMsg"></span>
         </div>

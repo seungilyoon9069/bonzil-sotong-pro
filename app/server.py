@@ -274,7 +274,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/send/state":
             self._json({"ok": True, "studio": studio.status(), "job": kakao.job_state(),
-                        "materials": kakao.materials_state(), "history": kakao.history()})
+                        "materials": kakao.materials_state(), "rooms": kakao.rooms_state(),
+                        "history": kakao.history()})
             return
         if path == "/api/send/progress":
             self._json({"ok": True, "job": kakao.job_state()})
@@ -637,6 +638,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/send/materials/start":
             job = kakao.start_materials(body)
             self._json({"ok": True, "job": job})
+            return
+        if path == "/api/send/rooms":
+            rooms = kakao.save_rooms(body.get("names") or [])
+            self._json({"ok": True, "rooms": {"items": rooms, "windows": os.name == "nt"}})
+            return
+        if path == "/api/send/rooms/detect":
+            self._json({"ok": True, **kakao.detect_rooms()})
             return
         if path == "/api/send/stop":
             self._json({"ok": True, "job": kakao.stop()})
