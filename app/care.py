@@ -424,12 +424,18 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
                 f'<span>{n} / {total} · {template.esc(author)}</span></div>')
 
     # 1쪽 표지
-    # 1쪽 플레이스 화면 — 세로로 긴 모바일 캡처를 작은 썸네일로 줄여 넣지 않고,
-    # 폭을 꽉 채운 큰 화면으로 보여 준다(위쪽 업체명·평점·대표 사진·예약 버튼이 먼저 보이게).
-    shot_html = (f'<div style="margin-top:4mm;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;'
-                 f'height:128mm;background:#f8fafc;">'
-                 f'<img src="{template.esc(fig)}" style="display:block;width:100%;height:128mm;'
-                 f'object-fit:cover;object-position:top center;"></div>') if fig else ""
+    # 1쪽 플레이스 화면 — 세로로 긴 모바일 캡처를 가로 178mm 상자에 cover 로 넣으면 폭에 맞춰
+    # 확대되면서 대표 사진 아래(길찾기·공유·전화·N 객실예약·주소)가 통째로 잘려 나간다.
+    # 그래서 폰 화면 비율에 가까운 세로 프레임에 위쪽부터 담는다 — 잘림 없이 업체명·별점·
+    # 대표 사진·버튼까지 한 번에 보이고, 화면도 작아 보이지 않는다.
+    shot_html = (f'<div style="margin-top:4mm;display:flex;justify-content:center;">'
+                 f'<div style="position:relative;width:100mm;height:150mm;border:1px solid #e2e8f0;border-radius:5mm;'
+                 f'overflow:hidden;background:#f8fafc;box-shadow:0 1.6mm 5mm rgba(15,23,42,.10);">'
+                 f'<img src="{template.esc(fig)}" style="display:block;width:100%;height:100%;'
+                 f'object-fit:cover;object-position:top center;">'
+                 f'<div style="position:absolute;left:0;right:0;bottom:0;height:11mm;'
+                 f'background:linear-gradient(to bottom,rgba(255,255,255,0),#ffffff);"></div>'
+                 f'</div></div>') if fig else ""
     p1 = f"""<div class="page">
   <div style="display:flex;justify-content:space-between;align-items:center;">
     <span style="display:inline-block;padding:1.4mm 3.4mm;border-radius:999px;font-size:8.5pt;font-weight:700;background:#ecfdf5;color:#15803d;border:1px solid #bbf7d0;">✅ {template.esc(report['status_badge'])}</span>
