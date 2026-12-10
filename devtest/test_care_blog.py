@@ -5,6 +5,9 @@
   · 노출 캡처 1~2장      → 5쪽
   · 노출 캡처 3~6장      → 6쪽 (4쪽 표+2장 / 5쪽 2열 그리드+코멘트)
   · 노출 캡처 7~8장      → 7쪽 (블로그 쪽 2장 추가)
+
+※ 실제 수집은 상위 1~2장만 찍는다(`collector.BLOG_SHOT_LIMIT = 2`) → 보통 5쪽.
+   캡처가 더 많은 예전 collected.json 도 깨지지 않는지 3~8장 구성을 함께 확인한다.
 """
 from __future__ import annotations
 
@@ -16,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app import care, config  # noqa: E402
+from app import care, collector, config  # noqa: E402
 
 SHOT_DIR = ROOT / "devtest" / "shots"
 SAMPLE_SHOTS = [SHOT_DIR / "two_1.jpg", SHOT_DIR / "two_2.jpg", SHOT_DIR / "two_3.jpg"]
@@ -84,6 +87,9 @@ def fake_facts(n_shots: int) -> dict:
 
 def main() -> int:
     ok = True
+    # 수집 단계는 상위 1~2장만 캡처한다(사용자 지시: "사진은 한 두장이면 되고 상위에 있는걸 보여주게")
+    print(f"[수집 기준] BLOG_SHOT_LIMIT={collector.BLOG_SHOT_LIMIT}")
+    ok &= collector.BLOG_SHOT_LIMIT == 2
     cases = [(0, 4), (2, 5), (4, 6), (8, 7)]
     reports = {}
     for n_shots, want_pages in cases:

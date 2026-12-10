@@ -418,5 +418,6 @@
   $('#icsAll').onclick = () => download('소통달력_전체.ics', buildIcs('all'));
   wireCalInform();
 
-  App.register('calendar', { render: () => { if (state.tab !== 'calendar') return; syncCalInform(); renderMonth(); renderDay(); }, refresh: () => { if (state.tab !== 'calendar') return; syncCalInform(); renderMonth(); renderDay(); } });
+  // 화면 전환 때 부르는 이름은 이 안의 render() 다. (예전에 renderMonth() 로 잘못 적혀 있어 달력이 비어 있었다)
+  App.register('calendar', { render: () => { if (state.tab !== 'calendar') return; syncCalInform(); render(); }, refresh: () => { if (state.tab !== 'calendar') return; syncCalInform(); render(); } });
 })();

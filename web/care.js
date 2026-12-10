@@ -282,5 +282,22 @@
     } catch (e) { /* 조용히 */ }
   }
 
-  App.register('care', { render, refresh: loadHealth });
+  /* ── 홈의 '금일 관리 리포트 발송 업체'에서 업체를 넘겨받아 채운다 ── */
+  function prefill(client) {
+    if (!client) return;
+    const nm = $('#crName');
+    if (nm && client.name) nm.value = client.name;
+    const placeEl = $('#crPlace');
+    const mc = window.MemoCore;
+    const link = (mc && mc.placeLink) ? mc.placeLink(client.place || '') : '';
+    if (placeEl && link) placeEl.value = link;
+    const form = $('#careForm');
+    if (form) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (placeEl) {
+      placeEl.focus();
+      if (!link) App.toast(`${client.name || '업체'} 플레이스 주소가 메모에 없습니다. 주소를 넣어 주세요.`, true);
+    }
+  }
+
+  App.register('care', { render, refresh: loadHealth, prefill });
 })();

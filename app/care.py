@@ -368,10 +368,18 @@ def _fig_grid(facts: dict, items: list[tuple[dict, str]], *, cell_w: float = 86.
 
 
 def _p4_base_h(n_figs: int, n_rows: int) -> float:
-    """4쪽 표 아래 캡처 높이 — 표 줄이 많으면 사진을 줄여 한 쪽에 담는다."""
+    """4쪽 표 아래 캡처 높이 — 표 줄이 많으면 사진을 줄여 한 쪽에 담는다.
+
+    캡처는 상위 1~2장만 들어가므로(`collector.BLOG_SHOT_LIMIT = 2`) 4쪽 아래 빈 공간이
+    크게 남았다. 2장일 때는 표 줄 수에 맞춰 사진을 키워 한 쪽을 꽉 채운다.
+    """
     if n_figs <= 1:
         return 112.0 if n_rows <= 5 else (90.0 if n_rows <= 6 else (78.0 if n_rows <= 7 else 68.0))
-    return 74.0 if n_rows <= 5 else 62.0
+    if n_rows <= 5:
+        return 122.0
+    if n_rows <= 7:
+        return 106.0
+    return 92.0
 
 
 def _comment_box(title: str, text: str, *, top: float = 4.0) -> str:
@@ -416,8 +424,12 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
                 f'<span>{n} / {total} · {template.esc(author)}</span></div>')
 
     # 1쪽 표지
-    shot_html = (f'<div style="margin-top:4.5mm;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;max-height:76mm;text-align:center;background:#f8fafc;padding:2mm;">'
-                 f'<img src="{template.esc(fig)}" style="max-width:100%;max-height:72mm;object-fit:contain;border-radius:6px;"></div>') if fig else ""
+    # 1쪽 플레이스 화면 — 세로로 긴 모바일 캡처를 작은 썸네일로 줄여 넣지 않고,
+    # 폭을 꽉 채운 큰 화면으로 보여 준다(위쪽 업체명·평점·대표 사진·예약 버튼이 먼저 보이게).
+    shot_html = (f'<div style="margin-top:4mm;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;'
+                 f'height:128mm;background:#f8fafc;">'
+                 f'<img src="{template.esc(fig)}" style="display:block;width:100%;height:128mm;'
+                 f'object-fit:cover;object-position:top center;"></div>') if fig else ""
     p1 = f"""<div class="page">
   <div style="display:flex;justify-content:space-between;align-items:center;">
     <span style="display:inline-block;padding:1.4mm 3.4mm;border-radius:999px;font-size:8.5pt;font-weight:700;background:#ecfdf5;color:#15803d;border:1px solid #bbf7d0;">✅ {template.esc(report['status_badge'])}</span>

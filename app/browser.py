@@ -540,7 +540,8 @@ class BrowserSession:
                 return items[:limit], label
         return [], ""
 
-    def _blog_tab_page(self, query: str, limit: int = 20, mobile: bool = False) -> tuple[list[dict], str]:
+    def _blog_tab_page(self, query: str, limit: int = 20, mobile: bool = False,
+                       wait_ms: int = 6000) -> tuple[list[dict], str]:
         """브라우저로 한 화면을 열어 블로그탭 목록을 읽는다(핵심 요소가 뜨면 바로 읽는다)."""
         import urllib.parse
 
@@ -554,11 +555,22 @@ class BrowserSession:
             page.goto(url, wait_until="domcontentloaded", timeout=45000)
         except Exception as e:
             return [], f"{label} 화면 열기 실패({type(e).__name__})"
-        ready = self._wait_core(page, selector=BLOG_LIST_SEL, timeout_ms=4000, settle_ms=200)
+        ready = self._wait_core(page, selector=BLOG_LIST_SEL, timeout_ms=wait_ms, settle_ms=200)
         data = page.evaluate(_JS_BLOG_ITEMS) or {}
         if data.get("blocked"):
             return [], f"{label} 화면 접근 제한(네이버 자동 검색 차단)"
         items = data.get("items") or []
+        if not items:
+            # 목록이 조금 늦게 그려지는 경우가 있어 한 번만 더 짧게 기다렸다 읽는다.
+            # (예전에는 4초 안에 안 뜨면 바로 포기해 상위 글 캡처가 통째로 빠졌다)
+            try:
+                page.wait_for_timeout(900)
+                data = page.evaluate(_JS_BLOG_ITEMS) or {}
+                items = data.get("items") or []
+                if items:
+                    ready = True
+            except Exception:
+                pass
         if items and len(items) < limit:
             # 목록이 더 있는데 지연 로딩된 경우 — 한 번만 짧게 훑어 더 읽는다.
             try:
@@ -583,22 +595,31 @@ class BrowserSession:
         return [], None, (label2 or label)
 
     def _blog_shot_page(self, query: str) -> tuple[object, list[dict], str]:
-        """강조 캡처용으로 블로그탭 화면을 연다. 막혔으면 쿠키를 비우고 한 번만 다시."""
-        for attempt in (0, 1):
-            page = self.desktop
-            if page is None:
-                return None, [], "화면 없음"
-            items, label = self._blog_tab_page(query, limit=20, mobile=False)
+        """강조 캡처용으로 블로그탭 화면을 연다.
+
+        리포트 순위와 같은 목록인 PC 화면을 먼저 쓴다. 목록이 늦게 뜨거나 막히면
+        쿠키를 비우고 PC로 한 번 더, 그래도 안 되면 모바일 화면까지 시도한다.
+        """
+        if self.desktop is None:
+            return None, [], "화면 없음"
+        items, label = self._blog_tab_page(query, limit=20, mobile=False)
+        if items:
+            return self.desktop, items, label
+        try:
+            self._new_contexts(self._desktop_ua)   # 쿠키를 비우고 한 번 더
+        except Exception:
+            pass
+        if self.desktop is not None:
+            items, label2 = self._blog_tab_page(query, limit=20, mobile=False)
             if items:
-                return self.desktop, items, label
-            if attempt == 0 and "제한" in (label or ""):
-                try:
-                    self._new_contexts(self._desktop_ua)
-                except Exception:
-                    pass
-                continue
-            return None, [], label
-        return None, [], "화면 준비 실패"
+                return self.desktop, items, label2
+            label = label2 or label
+        if self.page is not None:
+            items, label3 = self._blog_tab_page(query, limit=20, mobile=True)
+            if items:
+                return self.page, items, label3
+            label = label3 or label
+        return None, [], (label or "화면 준비 실패")
 
     def blog_search_and_mark(self, query: str, target_name: str, *, official_blog_ids=None,
                              address_hints=None, shot_path: Path | None = None,
@@ -653,50 +674,109 @@ class BrowserSession:
             if page is None:
                 result["note"] = f"강조 캡처용 화면을 열지 못했습니다 · {shot_label}"
                 return result
-            # 화면 목록 순서가 HTTP와 같으므로 순위는 그대로 쓰고, 글이 다르면 번호만 맞춘다.
-            want = (best.get("blog_id") or "", best.get("post_id") or "")
-            hit = next((x for x in page_items if (x.get("blog_id"), x.get("post_id")) == want), None)
-            if hit and hit.get("rank"):
-                best["rank"] = hit["rank"]
-            elif not hit:
-                result["note"] = "화면 목록에서 해당 글을 찾지 못해 강조 없이 캡처합니다"
+            best, note = self._locate_blog_card(best, page_items)
+            if note:
+                result["note"] = note
                 return result
+        shot, note = self._mark_blog_card(page, best, target_name, query, shot_path)
+        if shot:
+            result["screenshot"] = shot
+        else:
+            result["note"] = note
+        return result
+
+    # ------------------------------------------------ 블로그탭 캡처(이미 읽은 순위 재사용)
+    @staticmethod
+    def _locate_blog_card(best: dict, page_items: list[dict]) -> tuple[dict, str]:
+        """이미 찾아 둔 글(best)을 화면 목록에서 다시 찾아 순위를 화면 기준으로 맞춘다.
+
+        HTTP 목록과 화면 목록은 순서가 같지만, 화면이 모바일로 떨어지면 순위가 조금
+        달라질 수 있어 화면에서 확인한 순위로 표시한다. 반환: (best, 안내문)
+        """
+        want = (best.get("blog_id") or "", best.get("post_id") or "")
+        if want[0] and want[1]:
+            hit = next((x for x in page_items if (x.get("blog_id"), x.get("post_id")) == want), None)
+            if hit:
+                if hit.get("rank"):
+                    best = dict(best, rank=hit["rank"])
+                return best, ""
+        # 같은 글이 화면에 없으면 같은 순위 자리의 카드로 대신한다(제목이 같은 경우만).
+        rank = int(best.get("rank") or 0)
+        if 0 < rank <= len(page_items):
+            cand = page_items[rank - 1]
+            a = _norm_kr(cand.get("title") or "")[:20]
+            b = _norm_kr(best.get("title") or "")[:20]
+            if a and a == b:
+                return dict(best, rank=cand.get("rank") or rank), ""
+        return best, "화면 목록에서 해당 글을 찾지 못해 강조 없이 캡처합니다"
+
+    def _mark_blog_card(self, page, best: dict, target_name: str, query: str,
+                        shot_path: Path) -> tuple[str, str]:
+        """화면에서 해당 순위 카드에 빨간 강조를 넣고 카드 주변만 캡처한다. (사진경로, 안내문)"""
         label_text = f"🔴 블로그탭 {best['rank']}위 노출 · {target_name or query}"
         try:
             marked = page.evaluate(_JS_BLOG_MARK, {"rank": best["rank"], "label": label_text})
             page.wait_for_timeout(350)
-            if marked and marked.get("ok"):
-                # 카드 주변만 잘라 캡처한다 — 옆 광고 지면을 빼고 카드가 잘 보이게.
-                vw = float(marked.get("vw") or 1280)
-                vh = float(marked.get("vh") or 900)
-                cx = float(marked.get("x") or 0)
-                cy = float(marked.get("y") or 0)
-                ch = float(marked.get("h") or 0)
-                cw = float(marked.get("w") or vw)
-                clip_w = min(vw, max(cw + 80, 830 if vw >= 900 else vw))
-                clip_h = min(vh, 700 if vh >= 700 else vh)
-                clip_x = max(0.0, min(cx + cw / 2 - clip_w / 2, vw - clip_w))
-                if cy + ch <= clip_h:
-                    clip_y = 0.0          # 카드가 첫 화면 안에 있으면 검색창·탭까지 함께 
-                elif cy - 40 >= 0 and cy + ch - (cy - 40) <= clip_h:
-                    clip_y = cy - 40
-                else:
-                    clip_y = max(0.0, min(cy + ch / 2 - clip_h / 2, vh - clip_h))
-                clip = {"x": clip_x, "y": clip_y, "width": clip_w, "height": clip_h}
-                shot_type = "png" if shot_path.suffix.lower() == ".png" else "jpeg"
-                if shot_type == "jpeg":
-                    page.screenshot(path=str(shot_path), type="jpeg", quality=88, clip=clip)
-                else:
-                    page.screenshot(path=str(shot_path), type="png", clip=clip)
-                if shot_path.exists() and shot_path.stat().st_size > 3000:
-                    result["screenshot"] = str(shot_path)
-                else:
-                    result["note"] = "카드 강조는 했지만 캡처 파일이 비었습니다"
+            if not (marked and marked.get("ok")):
+                return "", f"{best['rank']}위 카드를 화면에서 찾지 못했습니다"
+            # 카드 주변만 잘라 캡처한다 — 옆 광고 지면을 빼고 카드가 잘 보이게.
+            vw = float(marked.get("vw") or 1280)
+            vh = float(marked.get("vh") or 900)
+            cx = float(marked.get("x") or 0)
+            cy = float(marked.get("y") or 0)
+            ch = float(marked.get("h") or 0)
+            cw = float(marked.get("w") or vw)
+            clip_w = min(vw, max(cw + 80, 830 if vw >= 900 else vw))
+            clip_h = min(vh, 700 if vh >= 700 else vh)
+            clip_x = max(0.0, min(cx + cw / 2 - clip_w / 2, vw - clip_w))
+            if cy + ch <= clip_h:
+                clip_y = 0.0          # 카드가 첫 화면 안에 있으면 검색창·탭까지 함께
+            elif cy - 40 >= 0 and cy + ch - (cy - 40) <= clip_h:
+                clip_y = cy - 40
             else:
-                result["note"] = f"{best['rank']}위 카드를 화면에서 찾지 못했습니다"
+                clip_y = max(0.0, min(cy + ch / 2 - clip_h / 2, vh - clip_h))
+            clip = {"x": clip_x, "y": clip_y, "width": clip_w, "height": clip_h}
+            shot_type = "png" if shot_path.suffix.lower() == ".png" else "jpeg"
+            if shot_type == "jpeg":
+                page.screenshot(path=str(shot_path), type="jpeg", quality=88, clip=clip)
+            else:
+                page.screenshot(path=str(shot_path), type="png", clip=clip)
+            if shot_path.exists() and shot_path.stat().st_size > 3000:
+                return str(shot_path), ""
+            return "", "카드 강조는 했지만 캡처 파일이 비었습니다"
         except Exception as e:
-            result["note"] = f"강조 캡처 실패({type(e).__name__})"
             self.log(f"   블로그탭 강조 캡처 실패 · {type(e).__name__}: {e}")
+            return "", f"강조 캡처 실패({type(e).__name__})"
+
+    def blog_capture_hit(self, query: str, target_name: str, best: dict,
+                         shot_path: Path) -> dict:
+        """1단계에서 이미 찾아 둔 상위 글(best)만 화면에서 강조해 캡처한다.
+
+        목록을 다시 조회하지 않는다(HTTP 재조회·브라우저 목록 재읽기 모두 생략).
+        반환: {screenshot, note, rank, page}
+        """
+        result = {"screenshot": "", "note": "", "rank": best.get("rank") or 0, "page": ""}
+        if not self.ok:
+            result["note"] = "브라우저 미준비"
+            return result
+        if not (best or {}).get("rank"):
+            result["note"] = "순위 정보 없음"
+            return result
+        shot_path = Path(shot_path)
+        shot_path.parent.mkdir(parents=True, exist_ok=True)
+        page, page_items, shot_label = self._blog_shot_page(query)
+        result["page"] = shot_label
+        if page is None:
+            result["note"] = f"강조 캡처용 화면을 열지 못했습니다 · {shot_label}"
+            return result
+        best, note = self._locate_blog_card(best, page_items)
+        if note:
+            result["note"] = note
+            return result
+        shot, note = self._mark_blog_card(page, best, target_name, query, shot_path)
+        result["screenshot"] = shot
+        result["note"] = note
+        result["rank"] = best.get("rank") or result["rank"]
         return result
 
     def text(self, url: str, *, mobile: bool = False, wait_ms: int = 3500, click_text: str = "",

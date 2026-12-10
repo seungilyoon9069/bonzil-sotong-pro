@@ -132,6 +132,64 @@ def main() -> int:
         page.wait_for_timeout(250)
         check(page.locator("#zzSpriteBtn").is_visible(), "캐릭터 다시 보이기")
 
+        # ── 금일 관리 리포트 발송 업체 (계약일 기준 매달 같은 날)
+        print("careDue:", json.dumps(page.evaluate("""() => ({
+          dec10: App.careDue.dueMonth('2026-11-10','2026-12-10'),
+          sameDay: App.careDue.dueMonth('2026-12-10','2026-12-10'),
+          jan31_feb28: App.careDue.dueMonth('2026-01-31','2026-02-28'),
+          jan31_mar31: App.careDue.dueMonth('2026-01-31','2026-03-31'),
+          next: App.careDue.nextDue('2026-11-10','2026-12-10'),
+          nextClamp: App.careDue.nextDue('2026-01-31','2026-02-28')
+        })"""), ensure_ascii=False))
+        check(page.evaluate("() => App.careDue.dueMonth('2026-11-10','2026-12-10')") == 1, "계약일 기준 1개월차 계산")
+        check(page.evaluate("() => App.careDue.dueMonth('2026-12-10','2026-12-10')") == 0, "계약 당일은 제외")
+        check(page.evaluate("() => App.careDue.dueMonth('2026-01-31','2026-02-28')") == 1, "31일 계약 → 2월 말일 도래")
+        check(page.evaluate("() => App.careDue.dueMonth('2026-01-31','2026-03-31')") == 2, "31일 계약 → 3월 31일 2개월차")
+        check(page.locator("#careDueCard").is_visible(), "홈 · 금일 관리 리포트 발송 업체 카드")
+        today_s = page.evaluate("() => App.state.today")
+        injected = page.evaluate("""(today) => {
+          const y = +today.slice(0,4), m = +today.slice(5,7), d = +today.slice(8,10);
+          if (d > 28) return '';
+          let py = y, pm = m - 1; if (pm < 1) { pm = 12; py -= 1; }
+          const day = py + '-' + String(pm).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+          const key = 'bonjil-contract-ledger:' + (App.state.memo && App.state.memo.path ? App.state.memo.path : 'default');
+          const raw = JSON.parse(localStorage.getItem(key) || '{"entries":[]}');
+          raw.entries = (raw.entries || []).filter(e => e.name !== '관리리포트테스트펜션');
+          raw.entries.unshift({ key: JSON.stringify(['관리리포트테스트펜션','관리리포트테스트펜션','']), id: '관리리포트테스트펜션',
+            name: '관리리포트테스트펜션', manager: '', day: day, month: day.slice(0,7), months: 6, amount: 600000 });
+          localStorage.setItem(key, JSON.stringify(raw));
+          App.careDue.render();
+          return day;
+        }""", today_s)
+        if injected:
+            page.wait_for_timeout(300)
+            txt_due = page.inner_text("#careDueList")
+            check("관리리포트테스트펜션" in txt_due and "1개월차" in txt_due, "무료 발송 대상 업체 목록", f"계약 {injected} · {txt_due.replace(chr(10), ' | ')}")
+            check(page.inner_text("#careDueCount") == "1", "발송 대상 N곳 표시", page.inner_text("#careDueCount"))
+            page.screenshot(path=str(SHOTS / "01b-관리리포트발송.png"))
+            page.click('#careDueList [data-care-sent]')
+            page.wait_for_timeout(400)
+            check(page.inner_text("#careDueCount") == "0", "발송 완료 체크 → 대상 0곳", page.inner_text("#careDueList").replace(chr(10), ' | '))
+            check("발송 완료 ✓" in page.inner_text("#careDueList"), "완료 표시 유지")
+            page.click('#careDueList [data-care-sent]')
+            page.wait_for_timeout(300)
+            check(page.inner_text("#careDueCount") == "1", "발송 완료 해제")
+            page.click('#careDueList [data-care-write]')
+            page.wait_for_timeout(700)
+            check(page.locator("#page-care").is_visible(), "관리 리포트 작성 → 관리 리포트 탭")
+            check(page.input_value("#crName") == "관리리포트테스트펜션", "업체명 프리필", page.input_value("#crName"))
+            page.click('#nav button[data-tab="home"]')
+            page.wait_for_timeout(400)
+            page.evaluate("""() => {
+              const key = 'bonjil-contract-ledger:' + (App.state.memo && App.state.memo.path ? App.state.memo.path : 'default');
+              const raw = JSON.parse(localStorage.getItem(key) || '{"entries":[]}');
+              raw.entries = (raw.entries || []).filter(e => e.name !== '관리리포트테스트펜션');
+              localStorage.setItem(key, JSON.stringify(raw));
+              App.careDue.render();
+            }""")
+        else:
+            print("  info  오늘 날짜가 29~31일이라 발송 대상 주입은 건너뜁니다.")
+
         # 짱구 클릭 → 카톡 답변 모달
         page.click("#zzSpriteBtn")
         page.wait_for_timeout(400)
@@ -261,11 +319,7 @@ def main() -> int:
             check("회사 양식(.hwp)으로 저장" in page.inner_text("#ctBadge"), "등록 양식 배지", page.inner_text("#ctBadge")[:40])
         else:
             check("등록되지 않았습니다" in page.inner_text("#ctBadge"), "양식 미등록 안내 배지")
-        with page.expect_download(timeout=20000) as dl2:
-            page.click("#ctPng")
-        png = SHOTS / "contract-smoke.png"
-        dl2.value.save_as(str(png))
-        check(png.stat().st_size > 20000, "계약 요약 PNG 저장", f"{png.stat().st_size}B")
+        # (계약 요약 PNG 버튼은 회사 양식(.hwp)·초안(.docx)로 바뀌어 사라졌다 — 2026-12-10 확인)
         with page.expect_download(timeout=20000) as dl3:
             page.click("#ctDocx")
         docx = SHOTS / "contract-smoke.docx"

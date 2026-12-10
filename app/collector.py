@@ -358,7 +358,8 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
 
 BLOG_KEYWORD_LIMIT = 8          # 블로그탭을 확인할 키워드 수(노출이 많을수록 리포트도 풍성하게)
 BLOG_RANK_LIMIT = 20            # 관리 리포트에는 20위권까지만 본다(없으면 아예 언급하지 않음)
-BLOG_SHOT_LIMIT = 8             # 20위권 안에 노출된 키워드는 전부 캡처(최대 8장)
+BLOG_SHOT_LIMIT = 2             # 리포트에 넣는 강조 캡처 — 상위 1~2장만
+BLOG_SHOT_TRIES = 4             # 위쪽 키워드 캡처가 실패하면 다음 순위까지 넘어가며 시도(최대 4개 후보)
 
 
 def _blog_keywords(area_exposure: list[dict], keyword: str, limit: int = BLOG_KEYWORD_LIMIT) -> list[str]:
@@ -421,7 +422,13 @@ def _blog_address_hints(place: dict) -> list[str]:
 
 def _blog_exposure(bs, place: dict, area_exposure: list[dict], keyword: str, name: str,
                    caps: Path, shots: dict, log=print) -> list[dict]:
-    """키워드별 네이버 블로그탭 상위 노출을 확인하고, 매칭된 상위 글은 강조 캡처를 남긴다."""
+    """키워드별 네이버 블로그탭 상위 노출을 확인하고, 상위 1~2개 글만 강조 캡처를 남긴다.
+
+    1단계 — 모든 키워드를 캡처 없이(주로 HTTP) 읽어 노출 순위를 먼저 확정한다.
+    2단계 — 노출된 것 중 순위가 높은 글부터 최대 BLOG_SHOT_LIMIT장만 화면에서 강조 캡처한다.
+    (예전에는 키워드 순서대로 8장을 찍다가 위쪽 키워드 캡처가 실패하면
+     하위 순위 사진 한 장만 리포트에 남았다. 사용자 지시: "사진은 한 두장이면 되고 상위에 있는걸 보여주게")
+    """
     kws = _blog_keywords(area_exposure, keyword)
     if not kws:
         return []
@@ -429,27 +436,25 @@ def _blog_exposure(bs, place: dict, area_exposure: list[dict], keyword: str, nam
     official = _blog_official_ids(place)
     hints = _blog_address_hints(place)
     out: list[dict] = []
-    made = 0
+    bests: dict[str, dict] = {}
+
+    # 1단계: 순위 확인 (shot_path=None → 브라우저 화면을 열지 않는다)
     for idx, kw in enumerate(kws, 1):
         if idx > 1:
             time.sleep(0.7)   # 키워드를 연달아 조회하면 네이버가 막는 경우가 있어 짧게 간격을 둔다
-        shot = (caps / f"blog_{idx}.jpg") if made < BLOG_SHOT_LIMIT else None
         try:
             res = bs.blog_search_and_mark(kw, target, official_blog_ids=official,
-                                          address_hints=hints, shot_path=shot, limit=BLOG_RANK_LIMIT)
+                                          address_hints=hints, shot_path=None,
+                                          limit=BLOG_RANK_LIMIT)
         except Exception as e:
             res = {"query": kw, "checked": 0, "matched": [], "best": None,
                    "screenshot": "", "note": f"{type(e).__name__}"}
         best = res.get("best")
-        shot_key = ""
-        if best and res.get("screenshot"):
-            made += 1
-            shot_key = f"blog_{idx}"
-            shots[shot_key] = res["screenshot"]
         if best:
+            bests[kw] = best
             out.append({"keyword": kw, "rank": best.get("rank"), "title": best.get("title") or "",
                         "author": best.get("author") or "", "url": best.get("url") or "",
-                        "match_type": best.get("match_type") or "", "shot_key": shot_key,
+                        "match_type": best.get("match_type") or "", "shot_key": "",
                         "checked": res.get("checked") or 0,
                         "matched_count": len(res.get("matched") or [])})
             log(f"   블로그탭 노출: '{kw}' {best.get('rank')}위 ({best.get('author')})")
@@ -461,6 +466,33 @@ def _blog_exposure(bs, place: dict, area_exposure: list[dict], keyword: str, nam
                 log(f"   블로그탭 노출: '{kw}' 확인 못 함 · {res['note']}")
             else:
                 log(f"   블로그탭 노출: '{kw}' 상위 {BLOG_RANK_LIMIT}위 내 확인 안 됨")
+
+    # 2단계: 순위가 높은 글부터 강조 캡처 (1위가 실패하면 다음 순위로 넘어가 2장을 채운다)
+    hits = sorted([b for b in out if b.get("rank")], key=lambda b: b.get("rank") or 9999)
+    made = 0
+    tries = 0
+    for b in hits:
+        if made >= BLOG_SHOT_LIMIT or tries >= BLOG_SHOT_TRIES:
+            break
+        tries += 1
+        kw = b.get("keyword") or ""
+        shot = caps / f"blog_{made + 1}.jpg"
+        try:
+            cap = bs.blog_capture_hit(kw, target, bests.get(kw) or {}, shot)
+        except Exception as e:
+            cap = {"screenshot": "", "note": f"{type(e).__name__}", "rank": b.get("rank")}
+        if cap.get("screenshot"):
+            made += 1
+            key = f"blog_{made}"
+            shots[key] = cap["screenshot"]
+            b["shot_key"] = key
+            if cap.get("rank"):
+                b["rank"] = cap["rank"]
+            log(f"   블로그탭 캡처: '{kw}' {b.get('rank')}위 저장")
+        else:
+            log(f"   블로그탭 캡처 실패: '{kw}' {b.get('rank')}위 · {cap.get('note') or '이유 미상'}")
+    if made < BLOG_SHOT_LIMIT and hits:
+        log(f"   블로그탭 캡처 {made}장만 저장했습니다(상위 노출 글의 화면을 열지 못함).")
     return out
 
 

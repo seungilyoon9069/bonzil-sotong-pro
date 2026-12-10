@@ -172,6 +172,7 @@
     if (state.tab !== 'home') return;
     renderKpis();
     renderChips();
+    renderCareDue();
     renderQueue();
     renderSide();
     renderRegions();
@@ -198,6 +199,137 @@
     });
     return anns;
   }
+
+  /* ── 금일 관리 리포트 발송 업체 ───────────────────────────────
+     계약 완료(계약 원장)에 기록한 계약일을 기준으로, 한 달 뒤부터 매달 같은 날짜에
+     그 업체의 정기 관리 리포트를 보낸다. 오늘 도래한 업체를 홈 화면 맨 위에 모아 보여 준다. */
+  const CARE_SENT_PREFIX = 'bonjil-care-sent:';
+  function careSentKey() { return CARE_SENT_PREFIX + (state.memo && state.memo.path ? state.memo.path : 'default'); }
+  function careSentMap() {
+    try { return JSON.parse(localStorage.getItem(careSentKey()) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function writeCareSent(map) {
+    try { localStorage.setItem(careSentKey(), JSON.stringify(map)); return true; }
+    catch (e) { App.toast('이 PC에 발송 기록을 저장할 수 없습니다.', true); return false; }
+  }
+  function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
+  function isoOf(y, m, d) { return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
+
+  // 계약일(YYYY-MM-DD)의 n개월차가 오늘과 같은지 → 같으면 n, 아니면 0
+  function careDueMonth(contractDay, today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(contractDay || '') || !/^\d{4}-\d{2}-\d{2}$/.test(today || '')) return 0;
+    const cy = +contractDay.slice(0, 4), cm = +contractDay.slice(5, 7), cd = +contractDay.slice(8, 10);
+    const ty = +today.slice(0, 4), tm = +today.slice(5, 7), td = +today.slice(8, 10);
+    const months = (ty - cy) * 12 + (tm - cm);
+    if (months < 1) return 0;                       // 계약 당일은 제외하고 한 달 뒤부터
+    const dueDay = Math.min(cd, daysInMonth(ty, tm));  // 31일 계약 → 그 달 말일
+    return td === dueDay ? months : 0;
+  }
+
+  // 오늘 이후 가장 가까운 도래일
+  function careNextDue(contractDay, today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(contractDay || '') || !/^\d{4}-\d{2}-\d{2}$/.test(today || '')) return '';
+    const cd = +contractDay.slice(8, 10);
+    const ty = +today.slice(0, 4), tm = +today.slice(5, 7);
+    for (let k = 0; k < 36; k++) {
+      const y = ty + Math.floor((tm - 1 + k) / 12), m = ((tm - 1 + k) % 12) + 1;
+      const due = isoOf(y, m, Math.min(cd, daysInMonth(y, m)));
+      if (due > contractDay && due >= today) return due;
+    }
+    return '';
+  }
+
+  // 같은 업체가 여러 번 계약했으면 가장 최근 계약일만 쓴다.
+  function latestContracts() {
+    const map = new Map();
+    if (!App.zz || !App.zz.ledger) return map;
+    (App.zz.ledger.all() || []).forEach(e => {
+      const day = String(e.day || (e.month ? e.month + '-01' : '')).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !e.name) return;
+      const k = e.key || e.name;
+      const prev = map.get(k);
+      if (!prev || day > prev.day) map.set(k, Object.assign({}, e, { day }));
+    });
+    return map;
+  }
+
+  let careDueCache = [];
+
+  function careDueState() {
+    const today = state.today || '';
+    const sent = careSentMap();
+    const due = [];
+    const upcoming = [];
+    latestContracts().forEach(e => {
+      const months = careDueMonth(e.day, today);
+      if (months) {
+        const client = state.clients[e.key] || Object.values(state.clients || {}).find(c => c.name === e.name) || null;
+        due.push({ key: e.key, name: e.name, day: e.day, months, client, sentAt: sent[e.key + '|' + today] || '' });
+      }
+      const nd = careNextDue(e.day, today);
+      if (nd) upcoming.push({ name: e.name, date: nd });
+    });
+    due.sort((a, b) => a.months - b.months || String(a.name).localeCompare(String(b.name), 'ko'));
+    upcoming.sort((a, b) => a.date.localeCompare(b.date));
+    return { due, next: upcoming[0] || null, today };
+  }
+
+  function renderCareDue() {
+    const box = $('#careDueList');
+    if (!box) return;
+    const { due, next, today } = careDueState();
+    careDueCache = due;
+    const todo = due.filter(x => !x.sentAt);
+    $('#careDueCount').textContent = String(todo.length);
+    const nextEl = $('#careDueNext');
+    if (nextEl) {
+      if (next) {
+        const dd = U.daysBetween(today, next.date);
+        nextEl.textContent = `다음 발송 ${next.date.slice(5).replace('-', '.')} · ${next.name}${dd > 0 ? ' · D-' + dd : ' · 오늘'}`;
+      } else {
+        nextEl.textContent = '';
+      }
+    }
+    if (!due.length) {
+      box.innerHTML = '<div class="care-due-empty">오늘 발송할 관리 리포트가 없습니다.</div>';
+      return;
+    }
+    box.innerHTML = due.map(x => `
+      <div class="care-due-row${x.sentAt ? ' done' : ''}">
+        <div class="cd-main">
+          <b>${esc(x.name)}</b>
+          <span class="cd-meta">${esc(x.day.replace(/-/g, '.'))} 계약 · <em>${x.months}개월차</em></span>
+        </div>
+        <div class="cd-btns">
+          <button type="button" class="ghost small" data-care-write="${esc(x.key)}">관리 리포트 작성</button>
+          <button type="button" class="small ${x.sentAt ? 'ghost' : 'primary'}" data-care-sent="${esc(x.key)}">${x.sentAt ? '발송 완료 ✓' : '발송 완료 체크'}</button>
+        </div>
+      </div>`).join('');
+    $$('#careDueList [data-care-write]').forEach(b => b.onclick = () => {
+      const item = careDueCache.find(x => x.key === b.dataset.careWrite);
+      if (!item) return;
+      const page = state.pages.care;
+      App.go('care');
+      if (page && page.prefill) page.prefill(item.client || { name: item.name });
+    });
+    $$('#careDueList [data-care-sent]').forEach(b => b.onclick = () => {
+      const item = careDueCache.find(x => x.key === b.dataset.careSent);
+      if (!item) return;
+      const map = careSentMap();
+      const k = item.key + '|' + today;
+      if (map[k]) {
+        delete map[k];
+        writeCareSent(map);
+        App.toast(item.name + ' 발송 완료를 해제했습니다.');
+      } else {
+        map[k] = new Date().toISOString();
+        if (!writeCareSent(map)) return;
+        App.toast(item.name + ' 관리 리포트 발송 완료로 표시했습니다.');
+      }
+      renderCareDue();
+    });
+  }
+  App.careDue = { state: careDueState, render: renderCareDue, dueMonth: careDueMonth, nextDue: careNextDue };
 
   function chipClients(list, boxSel, countSel, moreSel, label, source) {
     const box = $(boxSel);
