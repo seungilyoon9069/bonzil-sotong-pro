@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import re
 import time
@@ -13,6 +14,8 @@ from pathlib import Path
 
 from . import browser, config, maps, naver, net, searchad
 from .util import date_label, now, slug, to_int
+
+RECENT_REUSE_MIN = 15   # 같은 업체를 이 시간(분) 안에 수집했다면 그 결과를 그대로 쓴다
 
 
 class CollectError(Exception):
@@ -51,6 +54,48 @@ def _pick_competitors(items: list[dict], pid: str, count: int = 3) -> list[dict]
     return out
 
 
+def _recent_collect(pid: str, keyword: str, homepage: str, log=print) -> dict | None:
+    """같은 업체를 방금(15분 안) 수집한 결과가 있고 캡처 파일도 남아 있으면 그대로 돌려준다.
+
+    진단 리포트를 뽑은 직후 관리 리포트를 뽑는 경우처럼 같은 업체를 연달아 돌릴 때
+    다시 수집하지 않아 바로 끝난다. 오래됐거나 파일이 빠졌으면 새로 수집한다.
+    """
+    root = Path(config.DATA)
+    if not root.exists():
+        return None
+    cutoff = time.time() - RECENT_REUSE_MIN * 60
+    cands = []
+    for d in root.iterdir():
+        f = d / "collected.json"
+        try:
+            if d.is_dir() and f.exists() and f.stat().st_mtime >= cutoff:
+                cands.append((f.stat().st_mtime, f))
+        except OSError:
+            continue
+    for _, f in sorted(cands, reverse=True):
+        try:
+            facts = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        p = facts.get("place") or {}
+        inp = facts.get("input") or {}
+        if str(p.get("place_id")) != str(pid):
+            continue
+        if keyword and (inp.get("keyword") or "").strip() != keyword:
+            continue
+        if (inp.get("homepage_url") or "").strip() != (homepage or "").strip():
+            continue
+        shots = facts.get("screenshots") or {}
+        if not shots or any(not Path(v).exists() for v in shots.values()):
+            continue
+        if not facts.get("blog_exposure"):
+            continue
+        log(f"   {RECENT_REUSE_MIN}분 안에 같은 업체를 수집한 기록이 있어 그대로 씁니다 · {f.parent}")
+        log("   (화면을 새로 찍으려면 '새로 수집'을 체크하고 다시 실행해 주세요.)")
+        return facts
+    return None
+
+
 def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     t0 = time.time()
     target = (payload.get("place_url") or "").strip()
@@ -63,6 +108,16 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     pid = resolved["place_id"]
     ptype = resolved["business_type"]
     log(f"   플레이스 번호 {pid} · 업종 {ptype}")
+
+    if not payload.get("force_refresh"):
+        cached = _recent_collect(pid, keyword, homepage, log)
+        if cached:
+            facts = json.loads(json.dumps(cached))
+            facts["input"]["elapsed_sec"] = round(time.time() - t0, 1)
+            facts["input"]["reused"] = True
+            facts["input"]["reused_from"] = cached.get("work_dir")
+            log(f"7/7 · 최근 수집 데이터 재사용 ({facts['input']['elapsed_sec']}초) · 저장 {facts.get('work_dir')}")
+            return facts
 
     log("2/7 · 플레이스 공개 정보 수집")
     place = naver.fetch_place_facts(pid, ptype)
@@ -115,16 +170,20 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
         return None
 
     area_exposure = [{"keyword": keyword, "rank": rank, "booking_rank": _bk_rank(items), "total": len(items)}]
-    for extra_kw in area_kws:
-        if extra_kw == keyword:
-            continue
+
+    # 주변 지역 키워드 검색은 서로 상관없으니 병렬로 돌린다(같은 결과·같은 순서로 모은다).
+    def _extra_exposure(kw: str) -> dict:
         try:
-            ex_res = naver.search_places(extra_kw, depth=100)
-            ex_items = ex_res.get("items") or []
-            ex_rank = naver.rank_of(ex_items, pid)
-            area_exposure.append({"keyword": extra_kw, "rank": ex_rank, "booking_rank": _bk_rank(ex_items), "total": len(ex_items)})
+            ex_items = naver.search_places(kw, depth=100).get("items") or []
+            return {"keyword": kw, "rank": naver.rank_of(ex_items, pid),
+                    "booking_rank": _bk_rank(ex_items), "total": len(ex_items)}
         except Exception:
-            area_exposure.append({"keyword": extra_kw, "rank": None, "booking_rank": None, "total": 0})
+            return {"keyword": kw, "rank": None, "booking_rank": None, "total": 0}
+
+    extra_kws = [k for k in area_kws if k != keyword]
+    if extra_kws:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(extra_kws))) as ex:
+            area_exposure.extend(ex.map(_extra_exposure, extra_kws))
     vols = searchad.fetch_volumes([e["keyword"] for e in area_exposure])
     for e in area_exposure:
         e["monthly_volume"] = vols.get(e["keyword"], 0)
@@ -137,11 +196,18 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
         log(f"   주변 지역 키워드 노출: {summary_exp}")
 
     comps = []
-    for it in _pick_competitors(items, pid, config.as_int("COMPETITOR_COUNT", 3)):
+    comp_targets = _pick_competitors(items, pid, config.as_int("COMPETITOR_COUNT", 3))
+
+    def _one_competitor(it: dict) -> dict:
         d = naver.competitor_detail(it)
         d["rank"] = naver.rank_of(items, str(it.get("id")))
-        comps.append(d)
-        log(f"   비교: {d['name']} ({d.get('rank') or '-'}위, 리뷰 {d.get('visitor_reviews')}건)")
+        return d
+
+    if comp_targets:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(comp_targets)) as ex:
+            for d in ex.map(_one_competitor, comp_targets):
+                comps.append(d)
+                log(f"   비교: {d['name']} ({d.get('rank') or '-'}위, 리뷰 {d.get('visitor_reviews')}건)")
 
     log("4/7 · 카카오맵 상태")
     kakao = maps.kakao_search(place.get("name") or name, place.get("road_address") or "")
@@ -177,17 +243,19 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
     else:
         with browser.BrowserSession(log=log) as bs:
             if bs.ok:
-                # 구글 지도: 화면 글자에서 업체 블록을 찾는다.
+                # 구글 지도: 화면 글자에서 업체 블록을 찾고, 같은 화면을 그대로 캡처한다.
                 try:
                     q = urllib.parse.quote(place.get("name") or name)
-                    gtext = bs.text(f"https://www.google.com/maps/search/{q}?hl=ko", mobile=False, wait_ms=5000)
+                    p = caps / "google.jpg"
+                    gtext, gshot = bs.text_and_shot(
+                        f"https://www.google.com/maps/search/{q}?hl=ko", p, mobile=False,
+                        wait_js=bs._js_google_ready(), wait_timeout_ms=6000, settle_ms=500)
                     google = maps.parse_google_text(gtext, place.get("name") or name, place.get("road_address") or "")
                     if google.get("found"):
                         log(f"   구글 지도: {google.get('name')} / {google.get('category')} / 리뷰 {google.get('reviews') or '표기 없음'}")
                     else:
                         log("   구글 지도에서 같은 업체 블록을 찾지 못했습니다.")
-                    p = caps / "google.jpg"
-                    if bs.shot(f"https://www.google.com/maps/search/{q}?hl=ko", p, mobile=False, wait_ms=4000):
+                    if gshot:
                         shots["google"] = str(p)
                 except Exception as e:
                     log(f"   구글 지도 확인 실패 · {type(e).__name__}")
@@ -195,16 +263,20 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
                 try:
                     q = urllib.parse.quote(place.get("name") or name)
                     p = caps / "kakao.jpg"
-                    if bs.shot(f"https://map.kakao.com/?q={q}", p, mobile=False, wait_ms=4500):
+                    if bs.shot(f"https://map.kakao.com/?q={q}", p, mobile=False,
+                               wait_js=bs._js_text_len(800), wait_timeout_ms=5000, settle_ms=400):
                         shots["kakao"] = str(p)
                 except Exception as e:
                     log(f"   카카오맵 캡처 실패 · {type(e).__name__}")
-                # 플레이스 탭
-                for tab, key, scroll, click in (("home", "home", 0, ""), ("information", "info", 0, "소개"), ("review", "review", 0, "")):
+                # 플레이스 탭(핵심 내용이 뜨는 순간 바로 캡처)
+                for tab, key, scroll, click, need_len in (("home", "home", 0, "", 520),
+                                                          ("information", "info", 0, "소개", 800),
+                                                          ("review", "review", 0, "", 900)):
                     try:
                         p = caps / f"place_{key}.jpg"
                         if bs.shot(f"https://m.place.naver.com/{ptype}/{pid}/{tab}", p, mobile=True,
-                                   wait_ms=3500, scroll_y=scroll, click_text=click):
+                                   wait_js=bs._js_text_len(need_len), wait_timeout_ms=6000,
+                                   scroll_y=scroll, click_text=click, settle_ms=450):
                             shots[key] = str(p)
                             log(f"   플레이스 {tab} 화면 저장")
                         else:
@@ -214,13 +286,17 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
                 # 블로그 리뷰 실시간 건수 확인 (/review/ugc)
                 try:
                     ugc_txt = bs.text(f"https://m.place.naver.com/{ptype}/{pid}/review/ugc",
-                                      mobile=True, wait_ms=2500, click_text="블로그 리뷰")
+                                      mobile=True,
+                                      wait_js="() => /리뷰\\s*[0-9]/.test(document.body ? document.body.innerText : '')",
+                                      wait_timeout_ms=5000, click_text="블로그 리뷰")
                     m_ugc = re.search(r"리뷰\s*([0-9,]+)", ugc_txt or "")
                     if m_ugc:
                         live_blog = to_int(m_ugc.group(1))
                         if live_blog > to_int(place.get("review_blog_cafe")):
                             place["review_blog_cafe"] = live_blog
                             log(f"   블로그 리뷰 실시간 확인: {live_blog}건")
+                    else:
+                        log("   블로그 리뷰 실시간 건수는 화면에서 확인하지 못했습니다(플레이스 값 사용).")
                 except Exception:
                     pass
                 # 네이버 블로그탭 상위 노출 (업체 블로그 글이 몇 번째에 뜨는지 + 강조 캡처)
@@ -229,14 +305,16 @@ def collect(payload: dict, log=print, work_dir: Path | None = None) -> dict:
                 except Exception as e:
                     blog_exposure = []
                     log(f"   블로그탭 노출 확인 실패 · {type(e).__name__}: {e}")
-                # 네이버 예약 화면
+                # 네이버 예약 화면(한 번 연 화면에서 글자와 캡처를 함께)
                 bid = (place.get("booking") or {}).get("business_id")
                 if bid:
                     try:
                         url = f"https://m.booking.naver.com/booking/3/bizes/{bid}"
-                        booking_text = bs.text(url, mobile=True, wait_ms=4000)
                         p = caps / "booking.jpg"
-                        if bs.shot(url, p, mobile=True, wait_ms=3500):
+                        booking_text, bok = bs.text_and_shot(url, p, mobile=True,
+                                                             wait_js=bs._js_text_len(60),
+                                                             wait_timeout_ms=4000, settle_ms=350)
+                        if bok:
                             shots["booking"] = str(p)
                     except Exception as e:
                         log(f"   예약 화면 확인 실패 · {type(e).__name__}")
@@ -354,7 +432,7 @@ def _blog_exposure(bs, place: dict, area_exposure: list[dict], keyword: str, nam
     made = 0
     for idx, kw in enumerate(kws, 1):
         if idx > 1:
-            time.sleep(2.5)   # 키워드를 연달아 조회하면 네이버가 막는 경우가 있어 간격을 둔다
+            time.sleep(0.7)   # 키워드를 연달아 조회하면 네이버가 막는 경우가 있어 짧게 간격을 둔다
         shot = (caps / f"blog_{idx}.jpg") if made < BLOG_SHOT_LIMIT else None
         try:
             res = bs.blog_search_and_mark(kw, target, official_blog_ids=official,

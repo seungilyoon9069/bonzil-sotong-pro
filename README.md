@@ -30,7 +30,7 @@
 | `app/studio.py` | `%LOCALAPPDATA%\BonjilDailyContactsTeam` 탐색, 파일/폴더 선택, 클립보드 |
 | `app/kakao.py` | 카톡 발송 센터 (보고서·25칸 자료), 진행 로그·중단 |
 | `app/diag.py` | 진단 리포트 작업 큐 (수집 → AI → 7쪽) |
-| `app/collector.py` `naver.py` `maps.py` `net.py` `geo.py` | 수집 |
+| `app/collector.py` `naver.py` `maps.py` `net.py` `geo.py` `blogtab.py` | 수집 (blogtab=블로그탭 HTML 파서) |
 | `app/promptkit.py` `template.py` `report.py` | 진단 프롬프트·7쪽 템플릿·PDF/PNG |
 | `app/browser.py` `ai.py` `config.py` `util.py` | 공용 |
 | `app/updater.py` | GitHub 자동 업데이트 (실행 직전에 version.json 확인 → zip 교체, data·output 보존) |

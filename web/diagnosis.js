@@ -109,6 +109,7 @@
           place_url: place,
           homepage_url: $('#dgHome').value.trim(),
           keyword: $('#dgKeyword').value.trim(),
+          force_refresh: !!($('#dgForce') && $('#dgForce').checked),
         },
       });
       dg.collectJob = job;

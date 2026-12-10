@@ -761,6 +761,7 @@ class Handler(BaseHTTPRequestHandler):
                 "place_url": (body.get("place_url") or "").strip(),
                 "homepage_url": (body.get("homepage_url") or "").strip(),
                 "keyword": (body.get("keyword") or "").strip(),
+                "force_refresh": bool(body.get("force_refresh")),
             })
             self._json({"ok": True, "job": job["id"]})
             return

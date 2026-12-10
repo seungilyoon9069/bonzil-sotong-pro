@@ -30,6 +30,70 @@ DESKTOP_UA = (
 _lock = threading.RLock()
 _pw_checked: dict | None = None
 
+# ---------------------------------------------------------------- 자동화 티 안 나게
+# 네이버는 headless·자동화 신호(navigator.webdriver, --enable-automation)를 알아채면
+# 결과 대신 제한 안내를 주는 경우가 있어, 실행 인자와 초기 스크립트로 그 신호를 지운다.
+# (블로그탭 '차단'의 실제 원인은 아래 _JS_BLOG_ITEMS 의 오판이었고 함께 고쳤다)
+LAUNCH_ARGS = [
+    "--disable-blink-features=AutomationControlled",
+    "--no-first-run",
+    "--disable-infobars",
+    "--disable-dev-shm-usage",
+]
+INIT_SCRIPT = r"""
+Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
+Object.defineProperty(navigator, 'languages', {get: () => ['ko-KR', 'ko', 'en-US', 'en']});
+if (!window.chrome) window.chrome = {};
+if (!window.chrome.runtime) window.chrome.runtime = {};
+Object.defineProperty(navigator, 'plugins', {get: () => [1, 2, 3, 4, 5]});
+Object.defineProperty(navigator, 'mimeTypes', {get: () => [1, 2]});
+try {
+  const q = navigator.permissions && navigator.permissions.query;
+  if (q) navigator.permissions.query = (p) => (p && p.name === 'notifications')
+    ? Promise.resolve({state: Notification.permission}) : q.call(navigator.permissions, p);
+} catch (e) {}
+"""
+ACCEPT_LANG = "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7"
+
+# 네이버가 요청이 몰리면 잠깐 보여 주는 안내 문구(이게 보이면 잠시 쉬었다 다시 연다)
+LIMIT_HINTS = ("서비스에 접속할 수 없습니다", "과다한 요청", "자동 검색을 방지", "보안 절차를")
+
+
+def looks_limited(text: str) -> bool:
+    return any(h in (text or "") for h in LIMIT_HINTS)
+
+
+def _sanitize_ua(ua: str) -> str:
+    """실제 브라우저 UA에서 headless 표시만 지운다(버전은 실제 값 유지)."""
+    v = str(ua or "")
+    v = v.replace("HeadlessChrome", "Chrome").replace("Headless", "")
+    return re.sub(r"\s{2,}", " ", v).strip()
+
+
+def _launch(pw):
+    """설치된 Edge → Chrome → 내려받은 크로미움 순으로 띄운다(자동화 신호 제거)."""
+    last = None
+    for kwargs in ({"channel": "msedge"}, {"channel": "chrome"}, {}):
+        try:
+            br = pw.chromium.launch(headless=True, ignore_default_args=["--enable-automation"],
+                                    args=list(LAUNCH_ARGS), **kwargs)
+            return br, kwargs
+        except Exception as e:
+            last = e
+    raise last if last else RuntimeError("브라우저 실행 실패")
+
+
+def _real_ua(br, fallback: str = DESKTOP_UA) -> str:
+    """브라우저가 실제로 쓰는 UA(헤드리스 표시 제거). 못 읽으면 기본값."""
+    try:
+        p = br.new_page()
+        ua = p.evaluate("navigator.userAgent")
+        p.close()
+        ua = _sanitize_ua(ua)
+        return ua or fallback
+    except Exception:
+        return fallback
+
 # ---------------------------------------------------------------- 블로그탭 검색
 BLOG_TAB_URL_MOBILE = "https://m.search.naver.com/search.naver?ssc=tab.m_blog.all&sm=mtb_jum&query={q}"
 BLOG_TAB_URL_PC = "https://search.naver.com/search.naver?ssc=tab.blog.all&sm=tab_jum&query={q}"
@@ -43,9 +107,14 @@ BLOG_CATEGORY_WORDS = ("펜션", "풀빌라", "독채", "한옥", "스테이", "
 # 문서 순서대로 1위, 2위 … 로 읽는다. (모바일·PC 목록 클래스는 같다)
 _JS_BLOG_ITEMS = r"""() => {
   const bodyTxt = (document.body ? document.body.innerText : '') || '';
-  if (/이용이 제한|자동 검색을 방지|보안 절차/.test(bodyTxt)) return {found: false, blocked: true, items: []};
   const cont = document.querySelector('.fds-ugc-single-intention-item-list-tab');
-  if (!cont) return {found: false, blocked: false, items: []};
+  if (!cont) {
+    // 목록 컨테이너가 없을 때만 '진짜 차단'으로 본다.
+    // (예전에는 블로그 글 본문에 '이용이 제한'이 들어 있기만 해도 차단으로 잘못 판정했다)
+    const blocked = /자동 검색을 방지|보안 절차를|서비스 이용이 제한|접근이 제한되었/.test(bodyTxt)
+      && bodyTxt.length < 4000;
+    return {found: false, blocked: blocked, items: []};
+  }
   const re = /blog\.naver\.com\/([A-Za-z0-9_.\-]+)\/(\d+)/;
   const pick = (root, sels) => {
     for (const s of sels) {
@@ -224,8 +293,11 @@ class BrowserSession:
         self.context = None
         self.page = None
         self.desktop = None
+        self.desktop_ctx = None
         self.ok = False
         self.note = ""
+        self.mobile_ua = MOBILE_UA
+        self._desktop_ua = DESKTOP_UA
 
     def __enter__(self):
         _lock.acquire()
@@ -238,10 +310,9 @@ class BrowserSession:
 
     def __exit__(self, *exc):
         try:
-            if self.context:
-                self.context.close()
-            if self.desktop:
-                self.desktop.close()
+            for ctx in (self.context, self.desktop_ctx):
+                if ctx:
+                    ctx.close()
             if self.browser:
                 self.browser.close()
             if self.pw:
@@ -258,111 +329,281 @@ class BrowserSession:
             return
         from playwright.sync_api import sync_playwright
         self.pw = sync_playwright().start()
-        last = None
-        for kwargs in ({"channel": "msedge"}, {"channel": "chrome"}, {}):
-            try:
-                self.browser = self.pw.chromium.launch(headless=True, **kwargs)
-                self.note = f"launch {kwargs or 'chromium'}"
-                break
-            except Exception as e:
-                last = e
-        if not self.browser:
-            self.note = f"브라우저 실행 실패 · {last}"
+        try:
+            self.browser, kwargs = _launch(self.pw)
+        except Exception as e:
+            self.note = f"브라우저 실행 실패 · {e}"
             return
-        self.context = self.browser.new_context(
-            viewport={"width": 390, "height": 844}, device_scale_factor=2,
-            user_agent=MOBILE_UA, locale="ko-KR", timezone_id="Asia/Seoul",
-        )
-        self.page = self.context.new_page()
-        self.desktop = self.browser.new_context(
-            viewport={"width": 1280, "height": 900}, device_scale_factor=1,
-            user_agent=DESKTOP_UA, locale="ko-KR", timezone_id="Asia/Seoul",
-        ).new_page()
+        self.note = f"launch {kwargs or 'chromium'}"
+        desk_ua = _real_ua(self.browser)
+        self._new_contexts(desk_ua)
         self.ok = True
         self.log(f"브라우저 준비됨 ({self.note})")
 
+    def _new_contexts(self, desk_ua: str) -> None:
+        """모바일·데스크톱 화면을 만든다. (차단 시 새로 만들어 쿠키를 비울 때도 쓴다)"""
+        for old in (self.context, self.desktop_ctx):
+            try:
+                if old:
+                    old.close()
+            except Exception:
+                pass
+        self.context = self.browser.new_context(
+            viewport={"width": 390, "height": 844}, device_scale_factor=2,
+            user_agent=self.mobile_ua, locale="ko-KR", timezone_id="Asia/Seoul",
+            extra_http_headers={"Accept-Language": ACCEPT_LANG},
+        )
+        self.context.add_init_script(INIT_SCRIPT)
+        self.page = self.context.new_page()
+        self.desktop_ctx = self.browser.new_context(
+            viewport={"width": 1280, "height": 900}, device_scale_factor=1,
+            user_agent=desk_ua, locale="ko-KR", timezone_id="Asia/Seoul",
+            extra_http_headers={"Accept-Language": ACCEPT_LANG},
+        )
+        self.desktop_ctx.add_init_script(INIT_SCRIPT)
+        self.desktop = self.desktop_ctx.new_page()
+        self._desktop_ua = desk_ua
+
+    # ------------------------------------------------------------ 공통 대기
+    @staticmethod
+    def _js_text_len(n: int) -> str:
+        """본문 글자가 n자 이상이면 준비된 것으로 본다."""
+        return ("() => ((document.body ? document.body.innerText : '') || '').length >= " + str(int(n)))
+
+    @staticmethod
+    def _js_google_ready() -> str:
+        """구글 지도: 검색 결과 블록(별점·리뷰 수)이 하나라도 그려지면 준비된 것으로 본다."""
+        return ("() => { const t = (document.body ? document.body.innerText : '') || ''; "
+                "return /[0-5][.,]\\d\\s*\\(\\d/.test(t) || t.length >= 1200; }")
+
+    def _wait_core(self, page, *, selector: str = "", js: str = "", timeout_ms: int = 4500,
+                   settle_ms: int = 300) -> bool:
+        """핵심 요소가 실제로 뜰 때까지만 기다린다(다 뜨면 바로 넘어간다).
+
+        정해진 시간을 통째로 자지 않고, 셀렉터/조건이 만족되는 순간 즉시 진행한다.
+        그래도 안 뜨면 타임아웃 뒤에 그냥 진행하고 부른 쪽이 결과를 보고 판단한다.
+        """
+        ok = False
+        try:
+            if selector:
+                page.wait_for_selector(selector, timeout=timeout_ms, state="attached")
+                ok = True
+            elif js:
+                page.wait_for_function(js, timeout=timeout_ms)
+                ok = True
+            else:
+                ok = True
+        except Exception:
+            ok = False
+        if settle_ms:
+            try:
+                page.wait_for_timeout(settle_ms)
+            except Exception:
+                pass
+        return ok
+
+    def _open(self, page, url: str, *, wait_selector: str = "", wait_js: str = "",
+              timeout_ms: int = 4500, settle_ms: int = 300, images_ms: int = 1500) -> bool:
+        """페이지를 열고 핵심 요소가 뜰 때까지만 기다린다. 이미지 로딩은 짧게만 양보한다."""
+        page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        ready = self._wait_core(page, selector=wait_selector, js=wait_js,
+                                timeout_ms=timeout_ms, settle_ms=0)
+        if images_ms:
+            try:
+                page.wait_for_load_state("load", timeout=images_ms)
+            except Exception:
+                pass
+        if settle_ms:
+            try:
+                page.wait_for_timeout(settle_ms)
+            except Exception:
+                pass
+        return ready
     # ------------------------------------------------------------ 캡처
     def shot(self, url: str, path: Path, *, mobile: bool = True, wait_ms: int = 3500,
-             full_page: bool = False, scroll_y: int = 0, click_text: str = "") -> bool:
+             full_page: bool = False, scroll_y: int = 0, click_text: str = "",
+             wait_selector: str = "", wait_js: str = "", settle_ms: int = 350,
+             wait_timeout_ms: int = 4500, images_ms: int = 1500, retry_on_block: int = 1) -> bool:
         if not self.ok:
             return False
         page = self.page if mobile else self.desktop
-        try:
-            page.goto(url, wait_until="domcontentloaded", timeout=45000)
-            try:
-                page.wait_for_load_state("networkidle", timeout=6000)
-            except Exception:
-                pass
-            page.wait_for_timeout(wait_ms)
+
+        def _one() -> tuple[bool, str]:
+            ready = self._open(page, url, wait_selector=wait_selector, wait_js=wait_js,
+                               timeout_ms=wait_timeout_ms, images_ms=images_ms)
+            if not ready and wait_ms:
+                # 핵심 요소를 못 찾았을 때만 예전처럼 조금 더 기다려 본다.
+                page.wait_for_timeout(min(int(wait_ms), 1500))
             if click_text:
                 try:
                     loc = page.get_by_text(click_text, exact=True)
                     if loc.count():
                         loc.first.click(timeout=4000)
-                        page.wait_for_timeout(1200)
+                        page.wait_for_timeout(900)
                 except Exception:
                     pass
             if scroll_y:
                 try:
                     page.evaluate(f"window.scrollTo(0, {int(scroll_y)})")
-                    page.wait_for_timeout(600)
+                    page.wait_for_timeout(400)
                 except Exception:
                     pass
+            if settle_ms:
+                page.wait_for_timeout(settle_ms)
+            try:
+                head = page.evaluate("() => (document.body ? document.body.innerText : '').slice(0, 3000)")
+            except Exception:
+                head = ""
             page.screenshot(path=str(path), type="jpeg", quality=82, full_page=full_page)
-            return path.exists() and path.stat().st_size > 3000
+            return (path.exists() and path.stat().st_size > 3000), head
+
+        try:
+            ok, head = _one()
+            tries = 0
+            while looks_limited(head) and tries < retry_on_block:
+                tries += 1
+                self.log(f"   네이버 요청 제한 안내가 떠서 {1.5 * tries:.1f}초 뒤 다시 엽니다.")
+                page.wait_for_timeout(int(1500 * tries))
+                ok, head = _one()
+            return ok
         except Exception as e:
             self.log(f"화면 캡처 실패 · {url} · {type(e).__name__}")
             return False
 
+    def text_and_shot(self, url: str, path: Path, *, mobile: bool = False, wait_ms: int = 3500,
+                      click_text: str = "", wait_selector: str = "", wait_js: str = "",
+                      settle_ms: int = 350, min_shot_bytes: int = 3000,
+                      wait_timeout_ms: int = 4500, images_ms: int = 1500,
+                      retry_on_block: int = 1) -> tuple[str, bool]:
+        """한 번 연 페이지에서 글자와 화면을 함께 얻는다(같은 주소를 두 번 열지 않는다)."""
+        if not self.ok:
+            return "", False
+        page = self.page if mobile else self.desktop
+
+        def _one() -> tuple[str, bool]:
+            ready = self._open(page, url, wait_selector=wait_selector, wait_js=wait_js,
+                               timeout_ms=wait_timeout_ms, images_ms=images_ms)
+            if not ready and wait_ms:
+                page.wait_for_timeout(min(int(wait_ms), 1500))
+            if click_text:
+                try:
+                    loc = page.get_by_text(click_text, exact=True)
+                    if loc.count():
+                        loc.first.click(timeout=4000)
+                        page.wait_for_timeout(900)
+                except Exception:
+                    pass
+            if settle_ms:
+                page.wait_for_timeout(settle_ms)
+            txt = page.inner_text("body", timeout=8000)
+            page.screenshot(path=str(path), type="jpeg", quality=82)
+            shot_ok = path.exists() and path.stat().st_size > min_shot_bytes
+            return txt, shot_ok
+
+        try:
+            txt, shot_ok = _one()
+            tries = 0
+            while looks_limited(txt) and tries < retry_on_block:
+                tries += 1
+                self.log(f"   네이버 요청 제한 안내가 떠서 {1.5 * tries:.1f}초 뒤 다시 엽니다.")
+                page.wait_for_timeout(int(1500 * tries))
+                txt, shot_ok = _one()
+            return txt, shot_ok
+        except Exception as e:
+            self.log(f"화면 읽기/캡처 실패 · {url} · {type(e).__name__}")
+            return "", False
+
     # ------------------------------------------------ 네이버 블로그탭 상위 노출
-    def _blog_tab_items(self, query: str, limit: int = 20) -> tuple[list[dict], object, str]:
-        """블로그탭 목록을 읽는다. 모바일이 막히면 PC 화면으로 한 번 더 시도한다."""
+    def blog_items_http(self, query: str, limit: int = 20) -> tuple[list[dict], str]:
+        """브라우저 없이 네이버 검색 HTML만으로 블로그탭 목록을 읽는다.
+
+        검색 결과는 서버가 그려 준 HTML에 그대로 들어 있어서, 브라우저를 띄우지 않아도
+        같은 순서·같은 개수로 읽힌다(1초 남짓). 자동 검색 차단도 훨씬 덜 걸린다.
+        """
+        from . import blogtab, net
         import urllib.parse
 
         q = urllib.parse.quote(query)
-        # PC 화면이 가장 안정적이다(모바일 검색 화면은 네이버가 자주 막는다). 막히면 모바일로 재시도.
-        attempts = (("PC", BLOG_TAB_URL_PC.format(q=q), False),
-                    ("모바일", BLOG_TAB_URL_MOBILE.format(q=q), True))
-        note = ""
-        for label, url, mobile in attempts:
-            page = self.page if mobile else self.desktop
-            if page is None:
-                continue
+        for label, url, ua in (("PC", BLOG_TAB_URL_PC.format(q=q), DESKTOP_UA),
+                               ("모바일", BLOG_TAB_URL_MOBILE.format(q=q), MOBILE_UA)):
             try:
-                page.goto(url, wait_until="domcontentloaded", timeout=45000)
-                try:
-                    page.wait_for_load_state("networkidle", timeout=7000)
-                except Exception:
-                    pass
-                page.wait_for_timeout(2200)
-                # 목록이 지연 로딩되는 경우가 있어 한 번 훑어 내린 뒤 맨 위로 돌아온다.
-                try:
-                    for _ in range(3):
-                        page.evaluate("() => window.scrollBy(0, window.innerHeight * 0.9)")
-                        page.wait_for_timeout(500)
-                    page.evaluate("() => window.scrollTo(0, 0)")
-                    page.wait_for_timeout(400)
-                except Exception:
-                    pass
+                _, html_text = net.fetch_text(url, ua=ua, timeout=20,
+                                              referer="https://search.naver.com/")
+            except Exception:
+                continue
+            if blogtab.page_blocked(html_text):
+                continue
+            items = blogtab.parse_blog_tab_html(html_text, limit=limit)
+            if items:
+                return items[:limit], label
+        return [], ""
+
+    def _blog_tab_page(self, query: str, limit: int = 20, mobile: bool = False) -> tuple[list[dict], str]:
+        """브라우저로 한 화면을 열어 블로그탭 목록을 읽는다(핵심 요소가 뜨면 바로 읽는다)."""
+        import urllib.parse
+
+        q = urllib.parse.quote(query)
+        url = BLOG_TAB_URL_MOBILE.format(q=q) if mobile else BLOG_TAB_URL_PC.format(q=q)
+        label = "모바일" if mobile else "PC"
+        page = self.page if mobile else self.desktop
+        if page is None:
+            return [], f"{label} 화면 없음"
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        except Exception as e:
+            return [], f"{label} 화면 열기 실패({type(e).__name__})"
+        ready = self._wait_core(page, selector=BLOG_LIST_SEL, timeout_ms=4000, settle_ms=200)
+        data = page.evaluate(_JS_BLOG_ITEMS) or {}
+        if data.get("blocked"):
+            return [], f"{label} 화면 접근 제한(네이버 자동 검색 차단)"
+        items = data.get("items") or []
+        if items and len(items) < limit:
+            # 목록이 더 있는데 지연 로딩된 경우 — 한 번만 짧게 훑어 더 읽는다.
+            try:
+                page.evaluate("() => window.scrollBy(0, window.innerHeight * 0.9)")
+                page.wait_for_timeout(250)
                 data = page.evaluate(_JS_BLOG_ITEMS) or {}
-            except Exception as e:
-                note = f"{label} 화면 열기 실패({type(e).__name__})"
+                items = data.get("items") or items
+            except Exception:
+                pass
+        if not items:
+            return [], (f"{label} 화면에서 블로그 목록을 찾지 못함" if ready else f"{label} 화면 목록이 늦게 떠서 읽지 못함")
+        return items[:limit], label
+
+    def _blog_tab_items(self, query: str, limit: int = 20) -> tuple[list[dict], object, str]:
+        """블로그탭 목록을 읽는다. PC 화면이 안 되면 모바일 화면으로 한 번 더 시도한다."""
+        items, label = self._blog_tab_page(query, limit=limit, mobile=False)
+        if items:
+            return items, self.desktop, label
+        items2, label2 = self._blog_tab_page(query, limit=limit, mobile=True)
+        if items2:
+            return items2, self.page, label2
+        return [], None, (label2 or label)
+
+    def _blog_shot_page(self, query: str) -> tuple[object, list[dict], str]:
+        """강조 캡처용으로 블로그탭 화면을 연다. 막혔으면 쿠키를 비우고 한 번만 다시."""
+        for attempt in (0, 1):
+            page = self.desktop
+            if page is None:
+                return None, [], "화면 없음"
+            items, label = self._blog_tab_page(query, limit=20, mobile=False)
+            if items:
+                return self.desktop, items, label
+            if attempt == 0 and "제한" in (label or ""):
+                try:
+                    self._new_contexts(self._desktop_ua)
+                except Exception:
+                    pass
                 continue
-            if data.get("blocked"):
-                note = f"{label} 화면 접근 제한(네이버 자동 검색 차단)"
-                continue
-            items = data.get("items") or []
-            if not items:
-                note = f"{label} 화면에서 블로그 목록을 찾지 못함"
-                continue
-            return items[:limit], page, label
-        return [], None, note
+            return None, [], label
+        return None, [], "화면 준비 실패"
 
     def blog_search_and_mark(self, query: str, target_name: str, *, official_blog_ids=None,
                              address_hints=None, shot_path: Path | None = None,
                              limit: int = 20) -> dict:
         """네이버 블로그탭 상위 노출을 확인하고, 매칭된 카드에 빨간 강조를 넣어 캡처한다.
 
+        목록은 HTTP로 빨리 읽고, 강조 캡처가 필요할 때만 브라우저 화면을 연다.
         반환: {query, checked, matched, best, screenshot, page, note}
         """
         result = {"query": query, "checked": 0, "matched": [], "best": None,
@@ -372,12 +613,17 @@ class BrowserSession:
             return result
         official = {b for b in (_clean_blog_id(x).lower() for x in (official_blog_ids or [])) if b}
         hints = [str(h) for h in (address_hints or []) if str(h or "").strip()]
-        items, page, label = self._blog_tab_items(query, limit=limit)
-        if not items and "제한" in (label or ""):
-            # 네이버가 잠깐 막는 경우가 있어 한 번만 쉬었다 다시 시도한다.
-            time.sleep(6)
+
+        items, label = self.blog_items_http(query, limit=limit)
+        page = None
+        if items:
+            result["page"] = f"HTTP {label}"
+        else:
             items, page, label = self._blog_tab_items(query, limit=limit)
-        result["page"] = label
+            if not items and "제한" in (label or ""):
+                time.sleep(1.5)          # 잠깐 막힌 경우 한 번만 더
+                items, page, label = self._blog_tab_items(query, limit=limit)
+            result["page"] = label
         result["note"] = "" if items else (label or "블로그탭 목록을 읽지 못했습니다")
         if not items:
             return result
@@ -395,10 +641,24 @@ class BrowserSession:
             return result
         best = matched[0]
         result["best"] = best
-        if shot_path is None or page is None:
+        if shot_path is None:
             return result
+
         shot_path = Path(shot_path)
         shot_path.parent.mkdir(parents=True, exist_ok=True)
+        if page is None:
+            page, page_items, shot_label = self._blog_shot_page(query)
+            if page is None:
+                result["note"] = f"강조 캡처용 화면을 열지 못했습니다 · {shot_label}"
+                return result
+            # 화면 목록 순서가 HTTP와 같으므로 순위는 그대로 쓰고, 글이 다르면 번호만 맞춘다.
+            want = (best.get("blog_id") or "", best.get("post_id") or "")
+            hit = next((x for x in page_items if (x.get("blog_id"), x.get("post_id")) == want), None)
+            if hit and hit.get("rank"):
+                best["rank"] = hit["rank"]
+            elif not hit:
+                result["note"] = "화면 목록에서 해당 글을 찾지 못해 강조 없이 캡처합니다"
+                return result
         label_text = f"🔴 블로그탭 {best['rank']}위 노출 · {target_name or query}"
         try:
             marked = page.evaluate(_JS_BLOG_MARK, {"rank": best["rank"], "label": label_text})
@@ -437,25 +697,27 @@ class BrowserSession:
             self.log(f"   블로그탭 강조 캡처 실패 · {type(e).__name__}: {e}")
         return result
 
-    def text(self, url: str, *, mobile: bool = False, wait_ms: int = 3500, click_text: str = "") -> str:
+    def text(self, url: str, *, mobile: bool = False, wait_ms: int = 3500, click_text: str = "",
+             wait_selector: str = "", wait_js: str = "", settle_ms: int = 300,
+             wait_timeout_ms: int = 4500, images_ms: int = 1500) -> str:
         if not self.ok:
             return ""
         page = self.page if mobile else self.desktop
         try:
-            page.goto(url, wait_until="domcontentloaded", timeout=45000)
-            try:
-                page.wait_for_load_state("networkidle", timeout=6000)
-            except Exception:
-                pass
-            page.wait_for_timeout(wait_ms)
+            ready = self._open(page, url, wait_selector=wait_selector, wait_js=wait_js,
+                               timeout_ms=wait_timeout_ms, images_ms=images_ms)
+            if not ready and wait_ms:
+                page.wait_for_timeout(min(int(wait_ms), 1500))
             if click_text:
                 try:
                     loc = page.get_by_text(click_text, exact=True)
                     if loc.count():
                         loc.first.click(timeout=4000)
-                        page.wait_for_timeout(1200)
+                        page.wait_for_timeout(900)
                 except Exception:
                     pass
+            if settle_ms:
+                page.wait_for_timeout(settle_ms)
             return page.inner_text("body", timeout=8000)
         except Exception as e:
             self.log(f"화면 글자 읽기 실패 · {url} · {type(e).__name__}")
@@ -637,65 +899,72 @@ def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300, target_pid
                 if isinstance(v, (dict, list)):
                     _absorb(v)
 
-    with _lock:
-        try:
-            from playwright.sync_api import sync_playwright
-            with sync_playwright() as p:
-                br = None
-                for ch in ("msedge", "chrome", None):
-                    try:
-                        kw = {"headless": True}
-                        if ch:
-                            kw["channel"] = ch
-                        br = p.chromium.launch(**kw)
-                        break
-                    except Exception:
-                        continue
-                if not br:
-                    return []
+    # 스레드마다 자기 브라우저를 띄우므로 공용 락을 잡지 않는다.
+    # (락을 잡으면 주변 키워드 검색을 병렬로 돌려도 한 줄로 서서 이득이 없다)
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            br = None
+            for ch in ("msedge", "chrome", None):
                 try:
-                    ctx = br.new_context(user_agent=MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
-                    page = ctx.new_page()
+                    kw = {"headless": True}
+                    if ch:
+                        kw["channel"] = ch
+                    br = p.chromium.launch(**kw)
+                    break
+                except Exception:
+                    continue
+            if not br:
+                return []
+            try:
+                ctx = br.new_context(user_agent=MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
+                page = ctx.new_page()
 
-                    def on_resp(resp):
-                        if "graphql" in resp.url:
-                            try:
-                                _absorb(resp.json())
-                            except Exception:
-                                pass
+                def on_resp(resp):
+                    if "graphql" in resp.url:
+                        try:
+                            _absorb(resp.json())
+                        except Exception:
+                            pass
 
-                    page.on("response", on_resp)
-                    page.goto(url, wait_until="domcontentloaded", timeout=15000)
-                    page.wait_for_timeout(700)
-                    try:
-                        ap = page.evaluate("() => window.__APOLLO_STATE__ || null")
-                        if ap:
-                            _absorb(ap)
-                    except Exception:
-                        pass
+                page.on("response", on_resp)
+                page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                # 목록은 화면이 그려진 뒤 GraphQL로 따로 받아온다.
+                # 첫 데이터가 도착하는 순간을 기다린다(최대 2.3초). 예전에는 0.7초만 기다려
+                # 데이터가 오기 전에 포기하고 빈 목록을 돌려주는 일이 있었다.
+                for _ in range(15):
+                    if collected:
+                        break
+                    page.wait_for_timeout(150)
+                try:
+                    ap = page.evaluate("() => window.__APOLLO_STATE__ || null")
+                    if ap:
+                        _absorb(ap)
+                except Exception:
+                    pass
 
-                    last_cnt = len(collected)
-                    stale = 0
-                    for _ in range(8):
-                        if len(collected) >= depth:
+                last_cnt = len(collected)
+                stale = 0
+                for _ in range(8):
+                    if len(collected) >= depth:
+                        break
+                    if target_pid and str(target_pid) in seen:
+                        break
+                    page.evaluate("""() => {
+                        const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
+                        if (sc) sc.scrollTop = sc.scrollHeight;
+                        window.scrollTo(0, document.body.scrollHeight);
+                    }""")
+                    page.wait_for_timeout(450)
+                    if len(collected) == last_cnt:
+                        stale += 1
+                        if stale >= 2:
                             break
-                        if target_pid and str(target_pid) in seen:
-                            break
-                        page.evaluate("""() => {
-                            const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
-                            if (sc) sc.scrollTop = sc.scrollHeight;
-                            window.scrollTo(0, document.body.scrollHeight);
-                        }""")
-                        page.wait_for_timeout(450)
-                        if len(collected) == last_cnt:
-                            stale += 1
-                            if stale >= 2:
-                                break
-                        else:
-                            stale = 0
-                            last_cnt = len(collected)
-                finally:
-                    br.close()
-        except Exception:
-            return collected
+                    else:
+                        stale = 0
+                        last_cnt = len(collected)
+            finally:
+                br.close()
+    except Exception:
+        return collected
     return collected[:depth]
