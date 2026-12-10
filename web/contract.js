@@ -79,6 +79,28 @@
   function slot() { return $('#ctMonths').value || '6'; }
   function meta() { return SLOT_BY_ID[slot()] || SLOT_BY_ID['6']; }
 
+  /* 대표자 칸 — 업체 카드의 담당자 정보에는 '대표 010-2520-4447 (카톡)'처럼
+     연락처·메모가 섞여 있다. 그대로 넣으면 대표자 이름 자리에 전화번호가 찍히므로
+     전화번호·괄호 메모·단순 직함을 걷어내고, 성함이 안 남으면 '{업체명} 대표'. */
+  const REP_MEMO = /[(\[（【][^)\]）】]*[)\]）】]/g;
+  const REP_PHONE = /(?<!\d)0\d{1,3}[\s.\-)]*\d{3,4}[\s.\-]*\d{4}(?!\d)/g;
+  const REP_TITLE = /(대표이사|대표자|대표님|대표|사장님|사장|실장님|실장|담당자|담당|팀장|매니저|점장|원장|부장|과장|차장|이사|소장|점주|주인장|사모님)/g;
+
+  function cleanRep(text) {
+    return String(text || '')
+      .replace(REP_MEMO, ' ')
+      .replace(REP_PHONE, ' ')
+      .replace(REP_TITLE, ' ')
+      .replace(/[\s,.·・|:;~\-–—_+☎✆]/g, '');
+  }
+
+  function repFor(company, rep) {
+    const raw = String(rep || '').trim();
+    if (cleanRep(raw)) return raw;              // 성함이 있으면 직접 적은 값 그대로
+    const c = String(company || '').trim();
+    return c ? `${c} 대표` : '';
+  }
+
   function values() {
     const name = ($('#ctName').value || '').trim();
     const m = meta();
@@ -88,7 +110,7 @@
     const amount = Number($('#ctAmount').value || m.amount);
     return {
       name,
-      rep: ($('#ctRep').value || '').trim(),
+      rep: repFor(name, $('#ctRep').value),
       address: ($('#ctAddress').value || '').trim(),
       phone: ($('#ctPhone').value || '').trim(),
       signName: name,
@@ -504,7 +526,7 @@ th{background:#f4f6f9;width:30mm;color:#555;font-weight:600}
   function prefill(client) {
     if (!client) return;
     $('#ctName').value = client.name || '';
-    $('#ctRep').value = client.manager || '';
+    $('#ctRep').value = cleanRep(client.manager) || repFor(client.name, '');
     $('#ctPhone').value = App.mobile(client) || client.phone || '';
     $('#ctAddress').value = client.address || '';
     if (!$('#ctStart').value) $('#ctStart').value = today();

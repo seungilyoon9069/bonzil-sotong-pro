@@ -591,6 +591,74 @@ def _apply_field(recs: list[dict], paras: list[_Para], label: str, value: str,
     return vi
 
 
+def _sign_anchor(labels: list[str]) -> int | None:
+    """서명란의 '광고주 (갑)' 위치 — 본문 머리 표에도 같은 글자가 있어 마지막 것을 쓴다."""
+    found = None
+    for k, t in enumerate(labels):
+        compact = t.replace(" ", "")
+        if compact in ("광고주(갑)", "광고주[갑]"):
+            found = k
+        elif compact == "광고주":
+            nxt = labels[k + 1].replace(" ", "") if k + 1 < len(labels) else ""
+            if nxt in ("(갑)", "[갑]"):
+                found = k
+    return found
+
+
+def _is_own_sign_cell(text: str, own: str) -> bool:
+    """서명란 왼쪽 (을) 우리 회사 칸인지 — 건드리지 않는다."""
+    t = (text or "").replace(" ", "")
+    if own and own.replace(" ", "") in t:
+        return True
+    return ("본질" in t) or ("법인등록번호" in t) or ("사업자등록" in t)
+
+
+def _fill_sign_company(recs: list[dict], paras: list[_Para], labels: list[str],
+                       data: dict, log: dict) -> None:
+    """마지막 서명란 '광고주 (갑)' 아래 '업체명' 칸에 업체명을 넣는다.
+
+    양식은 [광고사 (을) | 광고주 (갑)] / [업체명 | ㈜본질을더하다 | 업체명 | (빈칸)] /
+    [대표자 | (서명 또는 날인)] 순서라, (을) 쪽 '업체명'을 건너뛰고
+    '대표자' 이름표 바로 앞의 '업체명'을 (갑) 칸으로 본다.
+    """
+    company = str(data.get("company") or "")
+    if not company:
+        return
+    anchor = _sign_anchor(labels)
+    if anchor is None:
+        return
+    own = str(data.get("own_company") or "")
+
+    target = None
+    rep_idx = next((k for k in range(anchor + 1, len(paras))
+                    if paras[k].cell and paras[k].plain() == "대표자"), None)
+    if rep_idx is not None:
+        for k in range(rep_idx - 1, anchor, -1):
+            if paras[k].cell and paras[k].plain() == "업체명":
+                vi = _next_cell(paras, k)
+                if vi is None or not _is_own_sign_cell(paras[vi].plain(), own):
+                    target = k
+                break
+    if target is None:      # 다른 모양의 양식 — (을) 칸만 피해서 첫 '업체명'을 쓴다.
+        for k in range(anchor + 1, len(paras)):
+            if not (paras[k].cell and paras[k].plain() == "업체명"):
+                continue
+            vi = _next_cell(paras, k)
+            if vi is None or not _is_own_sign_cell(paras[vi].plain(), own):
+                target = k
+                break
+    if target is None:
+        return
+    vi = _next_cell(paras, target)
+    if vi is None:
+        return
+    old = paras[vi].text.rstrip("\r")
+    if old == company:
+        return
+    _set_text(recs, paras, paras[vi], company)
+    log["sign_company"] = {"before": old, "after": company, "label": "업체명"}
+
+
 def _fill_section(raw: bytes, data: dict, log: dict) -> bytes:
     recs = _parse_records(raw)
     paras = _paragraphs(recs)
@@ -627,7 +695,9 @@ def _fill_section(raw: bytes, data: dict, log: dict) -> bytes:
             log[field] = {"before": old, "after": merged, "label": label}
         pos2 = vi
 
-    # 서명란('광고사 (을)' / '광고주 (갑)')은 양식 원본 그대로 두고 건드리지 않는다.
+    # 서명란('광고사 (을)' / '광고주 (갑)')은 양식 원본 그대로 두고,
+    # '광고주 (갑)' 아래 '업체명' 칸만 채운다. (대표자 칸의 '(서명 또는 날인)'은 그대로)
+    _fill_sign_company(recs, paras, labels, data, log)
 
     # 서명일 — '2026년   01월   00일' 모양 문단
     sign = _as_date(data.get("sign_date"))

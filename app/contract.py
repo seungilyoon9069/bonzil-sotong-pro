@@ -10,12 +10,50 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 import zipfile
 from datetime import date, datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 from . import config, hwp_fill
+
+# ── 대표자 칸 ────────────────────────────────────────────────────
+# 업체 카드의 담당자(대표) 정보에는 '대표 010-2520-4447 (카톡)'처럼 연락처·메모가
+# 섞여 있다. 그대로 계약서 '대표자' 칸에 넣으면 대표자 이름 자리에 전화번호가
+# 찍히므로, 실제 성함이 남지 않으면 '{업체명} 대표'로 채운다.
+_PHONE_RE = re.compile(r"(?<!\d)0\d{1,3}[\s.\-)]*\d{3,4}[\s.\-]*\d{4}(?!\d)")
+_MEMO_RE = re.compile(r"[\(\[（【][^)\]）】]*[\)\]）】]")
+_TITLE_RE = re.compile(r"(대표이사|대표자|대표님|대표|사장님|사장|실장님|실장|담당자|담당|팀장|매니저|"
+                      r"점장|원장|부장|과장|차장|이사|소장|점주|주인장|사모님)")
+_REP_NOISE_RE = re.compile(r"[\s,.·・|:;~\-–—_+☎✆]+")
+
+
+def clean_rep(rep: str) -> str:
+    """대표자 칸에서 전화번호·괄호 메모·단순 직함을 걷어낸 나머지(성함).
+
+    '대표 010-2520-4447 (카톡)' → '', '김성호 실장' → '김성호',
+    '김성호 010-1234-5678' → '김성호'. 성함이 없으면 빈 문자열.
+    """
+    text = str(rep or "")
+    text = _MEMO_RE.sub(" ", text)
+    text = _PHONE_RE.sub(" ", text)
+    text = _TITLE_RE.sub(" ", text)
+    return _REP_NOISE_RE.sub("", text).strip()
+
+
+def rep_name(company: str, rep: str) -> str:
+    """계약서 '대표자' 칸에 넣을 값.
+
+    성함이 남아 있으면 손대지 않고(직접 적은 값 존중), 전화번호·메모·직함뿐이거나
+    비어 있으면 '{업체명} 대표'로 채운다.
+    """
+    raw = str(rep or "").strip()
+    if clean_rep(raw):
+        return raw
+    company = str(company or "").strip()
+    return f"{company} 대표" if company else ""
+
 
 CONTRACT_AMOUNT = 600_000
 TEMPLATE_DIR = config.DATA / "contract-templates"
@@ -69,6 +107,8 @@ def _para(text: str, *, bold: bool = False, size: int = 21, align: str = "", spa
 def build_docx(company: str, rep: str, address: str, phone: str, months: int,
                start: date, amount: int = CONTRACT_AMOUNT, writer: str = "윤승일 팀장",
                writer_company: str = "(주)본질을 더하다") -> bytes:
+    company = str(company or "").strip()
+    rep = rep_name(company, rep)       # 연락처·메모뿐이면 '{업체명} 대표'
     if not isinstance(months, int) or months < 1 or months > 24:
         months = 6
     end_year = start.year + (start.month - 1 + months) // 12
@@ -248,9 +288,10 @@ def fill(slot: str, values: dict, folder: Path | None = None) -> dict:
     amount = int(vals.get("amount") or DEFAULT_AMOUNTS[s])
     pay = vals.get("pay_date") or start
     sign = vals.get("sign_date") or start
+    company = str(vals.get("company") or "").strip()
     payload = {
-        "company": str(vals.get("company") or "").strip(),
-        "rep": str(vals.get("rep") or "").strip(),
+        "company": company,
+        "rep": rep_name(company, vals.get("rep")),      # 연락처·메모뿐이면 '{업체명} 대표'
         "address": str(vals.get("address") or "").strip(),
         "phone": str(vals.get("phone") or "").strip(),
         "period": _period_text(start, end),
