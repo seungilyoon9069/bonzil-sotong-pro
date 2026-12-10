@@ -156,29 +156,31 @@ _JS_BLOG_ITEMS = r"""() => {
 _JS_BLOG_MARK = r"""(arg) => {
   const el = document.querySelector('[data-bon-blog-rank="' + arg.rank + '"]');
   if (!el) return false;
-  if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-  el.style.border = '4px solid #ef4444';
-  el.style.borderRadius = '12px';
-  el.style.background = 'rgba(239, 68, 68, 0.04)';
-  el.style.boxShadow = '0 4px 14px rgba(239,68,68,0.22)';
-  const badge = document.createElement('div');
-  badge.textContent = arg.label;
-  badge.setAttribute('data-bon-blog-badge', '1');
-  badge.style.cssText = 'position:absolute;left:10px;top:6px;z-index:9999;background:#ef4444;color:#fff;'
-    + 'font:700 12px/1.35 -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;'
-    + 'padding:4px 10px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,.25);white-space:nowrap;';
-  el.style.paddingTop = '30px';
-  el.appendChild(badge);
   const first = el.getBoundingClientRect();
   const docTop = first.top + window.scrollY;
-  const docBottom = docTop + first.height;
   const vh = window.innerHeight;
-  if (docBottom <= vh - 16) {
+  if (first.bottom <= vh - 16) {
     window.scrollTo(0, 0);           // 카드가 첫 화면에 다 들어오면 검색창부터 보여 준다
   } else {
     el.scrollIntoView({block: 'center', inline: 'nearest'});
   }
   const r = el.getBoundingClientRect();
+  // 목록이 다시 그려져도 표시가 지워지지 않도록 body 에 고정 위치로 직접 그린다.
+  document.querySelectorAll('[data-bon-blog-overlay]').forEach((n) => n.remove());
+  const box = document.createElement('div');
+  box.setAttribute('data-bon-blog-overlay', '1');
+  box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483646;box-sizing:border-box;'
+    + 'left:' + (r.left - 2) + 'px;top:' + (r.top - 2) + 'px;width:' + (r.width + 4) + 'px;'
+    + 'height:' + (r.height + 4) + 'px;border:4px solid #ef4444;border-radius:12px;'
+    + 'box-shadow:0 4px 14px rgba(239,68,68,0.22);background:rgba(239,68,68,0.04);';
+  const badge = document.createElement('div');
+  badge.setAttribute('data-bon-blog-badge', '1');
+  badge.textContent = arg.label;
+  badge.style.cssText = 'position:absolute;left:10px;top:-14px;background:#ef4444;color:#fff;'
+    + 'font:700 12px/1.35 -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;'
+    + 'padding:4px 10px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,.25);white-space:nowrap;';
+  box.appendChild(badge);
+  document.body.appendChild(box);
   return {ok: true, x: r.x, y: r.y, w: r.width, h: r.height,
           vw: window.innerWidth, vh: vh};
 }"""
@@ -662,7 +664,7 @@ class BrowserSession:
         label_text = f"🔴 블로그탭 {best['rank']}위 노출 · {target_name or query}"
         try:
             marked = page.evaluate(_JS_BLOG_MARK, {"rank": best["rank"], "label": label_text})
-            page.wait_for_timeout(700)
+            page.wait_for_timeout(350)
             if marked and marked.get("ok"):
                 # 카드 주변만 잘라 캡처한다 — 옆 광고 지면을 빼고 카드가 잘 보이게.
                 vw = float(marked.get("vw") or 1280)
