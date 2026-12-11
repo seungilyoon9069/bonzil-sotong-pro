@@ -1,0 +1,302 @@
+param(
+    [Parameter(Mandatory=$true)]
+    [string]$PayloadPath
+)
+
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = "Stop"
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class KakaoWin32 {
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr hWndParent, EnumProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
+
+    public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+
+    public static string GetText(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero) return "";
+        var sb = new StringBuilder(512);
+        GetWindowText(hWnd, sb, sb.Capacity);
+        return sb.ToString().Trim();
+    }
+
+    public static string GetClass(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero) return "";
+        var sb = new StringBuilder(256);
+        GetClassName(hWnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    public static IntPtr FindRoom(string roomName) {
+        string target = (roomName ?? "").Trim();
+        if (string.IsNullOrEmpty(target)) return IntPtr.Zero;
+        IntPtr exact = IntPtr.Zero;
+        IntPtr partial = IntPtr.Zero;
+        EnumWindows((hWnd, lParam) => {
+            if (!IsWindowVisible(hWnd)) return true;
+            string cls = GetClass(hWnd);
+            if (!cls.StartsWith("EVA_Window", StringComparison.OrdinalIgnoreCase) &&
+                cls.IndexOf("kakao", StringComparison.OrdinalIgnoreCase) < 0)
+                return true;
+            string title = GetText(hWnd);
+            if (string.IsNullOrEmpty(title) || title == "카카오톡" || title == "KakaoTalk")
+                return true;
+            if (string.Equals(title, target, StringComparison.OrdinalIgnoreCase)) {
+                exact = hWnd;
+                return false;
+            }
+            if (partial == IntPtr.Zero && title.IndexOf(target, StringComparison.OrdinalIgnoreCase) >= 0) {
+                partial = hWnd;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return exact != IntPtr.Zero ? exact : partial;
+    }
+
+    public static bool FocusWindow(IntPtr hWnd, int retries = 4) {
+        for (int i = 0; i < retries; i++) {
+            if (GetForegroundWindow() == hWnd) return true;
+            IntPtr fg = GetForegroundWindow();
+            uint dummy;
+            uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out dummy) : 0;
+            uint curTid = GetCurrentThreadId();
+            uint tgtTid = GetWindowThreadProcessId(hWnd, out dummy);
+            bool attachedFg = false;
+            try {
+                keybd_event(0x12, 0, 0, UIntPtr.Zero); // VK_MENU down
+                if (fgTid != 0 && fgTid != curTid)
+                    attachedFg = AttachThreadInput(curTid, fgTid, true);
+                ShowWindow(hWnd, 9); // SW_RESTORE
+                BringWindowToTop(hWnd);
+                SetForegroundWindow(hWnd);
+                if (tgtTid != 0 && tgtTid != curTid) {
+                    AttachThreadInput(curTid, tgtTid, true);
+                    SetForegroundWindow(hWnd);
+                    AttachThreadInput(curTid, tgtTid, false);
+                }
+            } finally {
+                keybd_event(0x12, 0, 2, UIntPtr.Zero); // VK_MENU up
+                if (attachedFg)
+                    AttachThreadInput(curTid, fgTid, false);
+            }
+            System.Threading.Thread.Sleep(200);
+            if (GetForegroundWindow() == hWnd) return true;
+        }
+        return GetForegroundWindow() == hWnd;
+    }
+
+    public static void LeftClick(int x, int y) {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(40);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        System.Threading.Thread.Sleep(35);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    public static void ClickSendOnPopup(IntPtr popupHwnd, int attempt) {
+        IntPtr btn = IntPtr.Zero;
+        EnumChildWindows(popupHwnd, (child, lp) => {
+            if (!IsWindowVisible(child)) return true;
+            string t = GetText(child);
+            if (t.Contains("전송") && !t.Contains("파일 전송")) {
+                btn = child;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+
+        RECT r;
+        if (btn != IntPtr.Zero && GetWindowRect(btn, out r)) {
+            LeftClick((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
+            return;
+        }
+        if (!GetWindowRect(popupHwnd, out r)) return;
+        int w = r.Right - r.Left;
+        int h = r.Bottom - r.Top;
+        if (w <= 0 || h <= 0) return;
+        if (attempt == 0) {
+            LeftClick(r.Left + (w / 2), r.Bottom - 46);
+        } else if (attempt == 1) {
+            LeftClick(r.Right - 72, r.Bottom - 36);
+        } else {
+            LeftClick(r.Left + (w / 2), r.Bottom - 34);
+        }
+    }
+
+    public static bool IsEscPressed() {
+        return (GetAsyncKeyState(0x1B) & 0x8000) != 0;
+    }
+}
+"@
+
+function Emit-Event($obj) {
+    $json = $obj | ConvertTo-Json -Compress
+    [Console]::Out.WriteLine($json)
+    [Console]::Out.Flush()
+}
+
+try {
+    $raw = Get-Content -Raw -Encoding UTF8 $PayloadPath
+    $data = $raw | ConvertFrom-Json
+    $room = [string]$data.room
+    $stopFile = [string]$data.stopFile
+    $items = @($data.items)
+
+    $chatHwnd = [KakaoWin32]::FindRoom($room)
+    if ($chatHwnd -eq [IntPtr]::Zero) {
+        Emit-Event @{ state = "error"; message = "카카오톡 채팅방 '$room' 창을 찾지 못했습니다. 방이 열려 있는지 확인해 주세요." }
+        exit 1
+    }
+
+    if (-not [KakaoWin32]::FocusWindow($chatHwnd, 5)) {
+        $fgTitle = [KakaoWin32]::GetText([KakaoWin32]::GetForegroundWindow())
+        Emit-Event @{ state = "error"; message = "채팅방 '$room' 을(를) 맨 앞으로 올리지 못했습니다 (현재 앞 창: '$fgTitle')." }
+        exit 1
+    }
+    Start-Sleep -Milliseconds 350
+
+    $sentText = 0
+    $sentImages = 0
+
+    for ($idx = 0; $idx -lt $items.Count; $idx++) {
+        $item = $items[$idx]
+        $num = [int]$item.number
+
+        if ($stopFile -and (Test-Path $stopFile)) {
+            Emit-Event @{ state = "stopped"; message = "사용자 요청으로 발송을 중단했습니다."; sentText = $sentText; sentImages = $sentImages }
+            exit 0
+        }
+        if ([KakaoWin32]::IsEscPressed()) {
+            Emit-Event @{ state = "stopped"; message = "ESC 키로 발송을 중단했습니다."; sentText = $sentText; sentImages = $sentImages }
+            exit 0
+        }
+
+        if (-not [KakaoWin32]::FocusWindow($chatHwnd, 4)) {
+            $fgTitle = [KakaoWin32]::GetText([KakaoWin32]::GetForegroundWindow())
+            Emit-Event @{ state = "error"; message = "대상 채팅방에서 다른 창('$fgTitle')으로 이동해 발송을 중단했습니다."; sentText = $sentText; sentImages = $sentImages }
+            exit 1
+        }
+        Start-Sleep -Milliseconds 180
+
+        if ($null -ne $item.text -and [string]$item.text -ne "") {
+            $body = ([string]$item.text).Trim()
+            if ($body -ne "") {
+                $copied = $false
+                for ($r = 0; $r -lt 5; $r++) {
+                    try {
+                        [System.Windows.Forms.Clipboard]::SetText($body)
+                        $copied = $true
+                        break
+                    } catch { Start-Sleep -Milliseconds 100 }
+                }
+                if (-not $copied) { throw "클립보드 텍스트 복사 실패 ($num번)" }
+                Start-Sleep -Milliseconds 150
+                [System.Windows.Forms.SendKeys]::SendWait("^v")
+                Start-Sleep -Milliseconds 350
+                [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+                $sentText++
+                Emit-Event @{ state = "sending"; item = $num; sentText = $sentText; sentImages = $sentImages; phase = "문구 발송"; message = "${num}번 문구 발송 (${sentText}건)" }
+                Start-Sleep -Milliseconds 750
+            }
+        }
+        elseif ($null -ne $item.paths) {
+            $paths = @($item.paths | ForEach-Object { [System.IO.Path]::GetFullPath([string]$_) } | Where-Object { Test-Path $_ })
+            if ($paths.Count -gt 0) {
+                $sc = New-Object System.Collections.Specialized.StringCollection
+                foreach ($p in $paths) { [void]$sc.Add($p) }
+                $copied = $false
+                for ($r = 0; $r -lt 5; $r++) {
+                    try {
+                        [System.Windows.Forms.Clipboard]::SetFileDropList($sc)
+                        $copied = $true
+                        break
+                    } catch { Start-Sleep -Milliseconds 100 }
+                }
+                if (-not $copied) { throw "클립보드 사진 복사 실패 (${num}번째)" }
+                Start-Sleep -Milliseconds 250
+                [System.Windows.Forms.SendKeys]::SendWait("^v")
+
+                # 팝업 대기 (최대 4초)
+                $popupHwnd = [IntPtr]::Zero
+                $waited = 0
+                while ($waited -lt 4000) {
+                    if ([KakaoWin32]::IsEscPressed()) {
+                        Emit-Event @{ state = "stopped"; message = "ESC 키로 발송을 중단했습니다."; sentText = $sentText; sentImages = $sentImages }
+                        exit 0
+                    }
+                    $fg = [KakaoWin32]::GetForegroundWindow()
+                    if ($fg -ne [IntPtr]::Zero -and $fg -ne $chatHwnd) {
+                        $popupHwnd = $fg
+                        break
+                    }
+                    Start-Sleep -Milliseconds 60
+                    $waited += 60
+                }
+
+                if ($popupHwnd -ne [IntPtr]::Zero) {
+                    Start-Sleep -Milliseconds 700
+                    [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+                    Start-Sleep -Milliseconds 400
+
+                    for ($att = 0; $att -lt 3; $att++) {
+                        if (-not [KakaoWin32]::IsWindowVisible($popupHwnd) -or [KakaoWin32]::GetForegroundWindow() -ne $popupHwnd) {
+                            break
+                        }
+                        [KakaoWin32]::ClickSendOnPopup($popupHwnd, $att)
+                        Start-Sleep -Milliseconds 450
+                    }
+
+                    $closeWait = 0
+                    while ($closeWait -lt 4500) {
+                        if (-not [KakaoWin32]::IsWindowVisible($popupHwnd)) { break }
+                        Start-Sleep -Milliseconds 80
+                        $closeWait += 80
+                    }
+                } else {
+                    Start-Sleep -Milliseconds 450
+                    [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+                }
+
+                $sentImages += $paths.Count
+                Emit-Event @{ state = "sending"; item = $num; sentText = $sentText; sentImages = $sentImages; phase = "사진 발송"; message = "${num}번째 사진 ${($paths.Count)}장 발송 (누계 ${sentImages}장)" }
+
+                [void][KakaoWin32]::FocusWindow($chatHwnd, 4)
+                $waitMs = 1400 + ($paths.Count * 120)
+                Start-Sleep -Milliseconds $waitMs
+            }
+        }
+    }
+
+    Emit-Event @{ state = "done"; sentText = $sentText; sentImages = $sentImages; phase = "완료"; message = "'$room' 발송 완료 (문구 ${sentText}건, 사진 ${sentImages}장)" }
+    exit 0
+}
+catch {
+    Emit-Event @{ state = "error"; message = $_.Exception.Message }
+    exit 1
+}

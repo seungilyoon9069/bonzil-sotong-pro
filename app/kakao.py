@@ -893,6 +893,125 @@ def _bring_room_to_front(room: str) -> None:
         pass
 
 
+def _run_ps_room(room: str, items: list, *, timeout: int = 1800, subjob: bool = False) -> dict:
+    """PowerShell STA 네이티브 발송기(kakao_send.ps1)로 지정된 카톡방에 순차 발송한다."""
+    global PROC, STOP_FILE, INPUT_FILE
+    if os.name != "nt":
+        raise SendError("Windows 환경에서만 카카오톡 자동 발송이 가능합니다.")
+    ps_script = Path(__file__).resolve().parent / "kakao_send.ps1"
+    if not ps_script.is_file():
+        raise SendError("발송 스크립트(kakao_send.ps1)를 찾지 못했습니다.")
+    config.ensure_dirs()
+    tag = f"ps-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
+    inp = config.DATA / f"{tag}.json"
+    stop = inp.with_suffix(".json.stop")
+    inp.write_text(json.dumps({
+        "room": room,
+        "items": items,
+        "stopFile": str(stop),
+    }, ensure_ascii=False), encoding="utf-8")
+    INPUT_FILE, STOP_FILE = inp, stop
+    log_path = config.DATA / "send-logs" / f"{tag}.jsonl"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    latest: dict = {}
+    try:
+        PROC = subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-STA",
+             "-File", str(ps_script), str(inp)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+            errors="replace", bufsize=1,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except Exception as e:
+        inp.unlink(missing_ok=True)
+        raise SendError(f"PowerShell 발송기를 실행하지 못했습니다. {type(e).__name__}: {e}") from e
+    deadline = time.time() + timeout
+
+    def _watchdog():
+        with JOB_LOCK:
+            if PROC is not None and PROC.poll() is None:
+                JOB["message"] = "시간이 초과되어 발송을 종료합니다."
+                JOB["phase"] = "timeout"
+                try:
+                    PROC.kill()
+                except Exception:
+                    pass
+
+    watchdog = threading.Timer(timeout, _watchdog)
+    watchdog.daemon = True
+    watchdog.start()
+    with log_path.open("a", encoding="utf-8") as logf:
+        assert PROC.stdout is not None
+        for line in PROC.stdout:
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            logf.write(line + "\n")
+            logf.flush()
+            try:
+                ev = json.loads(line)
+            except Exception:
+                continue
+            if not isinstance(ev, dict):
+                continue
+            latest = ev
+            with JOB_LOCK:
+                if isinstance(ev.get("item"), int):
+                    JOB["item"] = ev["item"]
+                if isinstance(ev.get("sentText"), int):
+                    JOB["sentText"] = ev["sentText"]
+                if isinstance(ev.get("sentImages"), int):
+                    JOB["sentImages"] = ev["sentImages"]
+                if isinstance(ev.get("phase"), str):
+                    JOB["phase"] = ev["phase"]
+                if isinstance(ev.get("message"), str) and ev["message"]:
+                    JOB["message"] = ev["message"]
+                if isinstance(ev.get("state"), str):
+                    st = ev["state"]
+                    if subjob:
+                        JOB["state"] = "running"
+                    else:
+                        JOB["state"] = st if st != "sending" else "running"
+                    if st in ("done", "error", "stopped"):
+                        break
+            if time.time() > deadline:
+                _log("시간이 초과되어 발송 도구를 종료합니다.")
+                PROC.kill()
+                break
+        try:
+            PROC.wait(timeout=4)
+        except Exception:
+            try:
+                PROC.terminate()
+                PROC.wait(timeout=2)
+            except Exception:
+                PROC.kill()
+    watchdog.cancel()
+    code = PROC.returncode
+    stderr_out = ""
+    try:
+        if PROC.stderr:
+            stderr_out = PROC.stderr.read().strip()
+    except Exception:
+        pass
+    PROC = None
+    stopped = stop.exists() or latest.get("state") == "stopped"
+    for p in (inp, stop):
+        try:
+            p.unlink(missing_ok=True)
+        except Exception:
+            pass
+    if latest.get("state") == "error":
+        raise SendError(latest.get("message") or "발송 중 오류가 발생했습니다.")
+    if not latest and code not in (0, None):
+        raise SendError(stderr_out[:300] or f"발송기가 비정상 종료되었습니다(코드 {code}).")
+    if stopped:
+        latest["state"] = "stopped"
+    elif latest.get("state") in ("done", "sending") or code == 0:
+        latest["state"] = "done"
+    return latest
+
+
 def _send_materials_rooms(exe: Path, items: list, rooms: list[str]) -> dict:
     """고른 방마다 같은 자료를 차례로 보낸다(방 하나가 실패해도 다음 방으로 계속)."""
     import shutil
@@ -902,53 +1021,49 @@ def _send_materials_rooms(exe: Path, items: list, rooms: list[str]) -> dict:
         JOB["roomTotal"] = total
         JOB["roomIndex"] = 0
     remember_rooms(rooms)
-    stage_dir = _stage_materials_folder(items)
     failed: list[str] = []
     done = 0
-    try:
-        for idx, room in enumerate(rooms, 1):
+    for idx, room in enumerate(rooms, 1):
+        if CANCEL.is_set():
+            break
+        with JOB_LOCK:
+            JOB["state"] = "running"
+            JOB["roomIndex"] = idx
+            JOB["room"] = room
+            JOB["rooms"][idx - 1]["state"] = "sending"
+            JOB["message"] = f"{idx}/{total} · '{room}' 으로 보내는 중입니다."
+            JOB["phase"] = "발송 중"
+        _log(f"[{idx}/{total}] '{room}' 으로 {len(items)}개 항목을 보냅니다.")
+        try:
+            _bring_room_to_front(room)
+            result = _run_ps_room(room, items, timeout=1800, subjob=True)
+            if not result:
+                raise SendError("방을 찾지 못한 것 같습니다. 카톡에서 방 이름을 확인해 주세요.")
+        except SendError as e:
+            failed.append(room)
+            with JOB_LOCK:
+                JOB["rooms"][idx - 1]["state"] = "error"
+                JOB["rooms"][idx - 1]["message"] = str(e)
+            _log(f"[{idx}/{total}] '{room}' 실패 · {e}")
             if CANCEL.is_set():
                 break
+            _sleep_cancel(1.5)
+            continue
+        if (result or {}).get("state") == "stopped":
             with JOB_LOCK:
-                JOB["state"] = "running"
-                JOB["roomIndex"] = idx
-                JOB["room"] = room
-                JOB["rooms"][idx - 1]["state"] = "sending"
-                JOB["message"] = f"{idx}/{total} · '{room}' 으로 보내는 중입니다."
-                JOB["phase"] = "발송 중"
-            _log(f"[{idx}/{total}] '{room}' 으로 {len(items)}개 항목을 보냅니다.")
-            try:
-                _bring_room_to_front(room)
-                result = _run_queue(exe, "send", {"folder": str(stage_dir), "room": room}, timeout=1800, subjob=True)
-                if not result:
-                    raise SendError("방을 찾지 못한 것 같습니다. 카톡에서 방 이름을 확인해 주세요.")
-            except SendError as e:
-                failed.append(room)
-                with JOB_LOCK:
-                    JOB["rooms"][idx - 1]["state"] = "error"
-                    JOB["rooms"][idx - 1]["message"] = str(e)
-                _log(f"[{idx}/{total}] '{room}' 실패 · {e}")
-                if CANCEL.is_set():
-                    break
-                _sleep_cancel(1.5)
-                continue
-            if (result or {}).get("state") == "stopped":
-                with JOB_LOCK:
-                    JOB["rooms"][idx - 1]["state"] = "stopped"
-                _log(f"[{idx}/{total}] '{room}' 발송을 중단했습니다.")
-                break
-            done += 1
-            with JOB_LOCK:
-                JOB["rooms"][idx - 1]["state"] = "done"
-                JOB["message"] = f"{idx}/{total} · '{room}' 완료 ✓"
-            _log(f"[{idx}/{total}] '{room}' 완료 ✓")
-            if CANCEL.is_set():
-                break
-            if idx < total:
-                _log(f"다음 방으로 넘어갑니다({idx + 1}/{total}).")
-                _sleep_cancel(2.0)
-    finally:
-        shutil.rmtree(stage_dir, ignore_errors=True)
+                JOB["rooms"][idx - 1]["state"] = "stopped"
+            _log(f"[{idx}/{total}] '{room}' 발송을 중단했습니다.")
+            break
+        done += 1
+        with JOB_LOCK:
+            JOB["rooms"][idx - 1]["state"] = "done"
+            JOB["message"] = f"{idx}/{total} · '{room}' 완료 ✓"
+        _log(f"[{idx}/{total}] '{room}' 완료 ✓")
+        if CANCEL.is_set():
+            break
+        if idx < total:
+            _log(f"다음 방으로 넘어갑니다({idx + 1}/{total}).")
+            _sleep_cancel(2.0)
 
     stopped = CANCEL.is_set()
     if stopped:
