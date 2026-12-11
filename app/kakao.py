@@ -909,7 +909,7 @@ def _run_ps_room(room: str, items: list, *, timeout: int = 1800, subjob: bool = 
         "room": room,
         "items": items,
         "stopFile": str(stop),
-    }, ensure_ascii=False), encoding="utf-8")
+    }, ensure_ascii=False), encoding="utf-8-sig")
     INPUT_FILE, STOP_FILE = inp, stop
     log_path = config.DATA / "send-logs" / f"{tag}.jsonl"
     log_path.parent.mkdir(parents=True, exist_ok=True)

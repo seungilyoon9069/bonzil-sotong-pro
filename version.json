@@ -1,5 +1,5 @@
 {
- "version": "3.2.80",
- "build": "20261211-1105",
- "notes": "외부 exe(send 모드) 대신 직접 제어하는 PowerShell STA 네이티브 발송기(kakao_send.ps1)로 전환 — 사진 팝업 전송·여러 방 연속 발송·카드 순서 반영을 실시간 로그와 함께 처리"
+ "version": "3.2.81",
+ "build": "20261211-1111",
+ "notes": "SendKeys 모달 무한 대기 버그 제거(Win32 keybd_event 직접 입력), SetProcessDPIAware 적용, UTF-8 BOM 적용"
 }

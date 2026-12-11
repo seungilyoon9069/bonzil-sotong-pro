@@ -16,6 +16,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 public static class KakaoWin32 {
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -111,6 +112,22 @@ public static class KakaoWin32 {
         return GetForegroundWindow() == hWnd;
     }
 
+    public static void SendCtrlV() {
+        keybd_event(0x11, 0, 0, UIntPtr.Zero); // VK_CONTROL down
+        System.Threading.Thread.Sleep(30);
+        keybd_event(0x56, 0, 0, UIntPtr.Zero); // 'V' down
+        System.Threading.Thread.Sleep(35);
+        keybd_event(0x56, 0, 2, UIntPtr.Zero); // 'V' up
+        System.Threading.Thread.Sleep(30);
+        keybd_event(0x11, 0, 2, UIntPtr.Zero); // VK_CONTROL up
+    }
+
+    public static void SendEnter() {
+        keybd_event(0x0D, 0, 0, UIntPtr.Zero); // VK_RETURN down
+        System.Threading.Thread.Sleep(35);
+        keybd_event(0x0D, 0, 2, UIntPtr.Zero); // VK_RETURN up
+    }
+
     public static void LeftClick(int x, int y) {
         SetCursorPos(x, y);
         System.Threading.Thread.Sleep(40);
@@ -154,6 +171,8 @@ public static class KakaoWin32 {
     }
 }
 "@
+
+[void][KakaoWin32]::SetProcessDPIAware()
 
 function Emit-Event($obj) {
     $json = $obj | ConvertTo-Json -Compress
@@ -217,9 +236,9 @@ try {
                 }
                 if (-not $copied) { throw "클립보드 텍스트 복사 실패 ($num번)" }
                 Start-Sleep -Milliseconds 150
-                [System.Windows.Forms.SendKeys]::SendWait("^v")
+                [KakaoWin32]::SendCtrlV()
                 Start-Sleep -Milliseconds 350
-                [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+                [KakaoWin32]::SendEnter()
                 $sentText++
                 Emit-Event @{ state = "sending"; item = $num; sentText = $sentText; sentImages = $sentImages; phase = "문구 발송"; message = "${num}번 문구 발송 (${sentText}건)" }
                 Start-Sleep -Milliseconds 750
@@ -240,7 +259,7 @@ try {
                 }
                 if (-not $copied) { throw "클립보드 사진 복사 실패 (${num}번째)" }
                 Start-Sleep -Milliseconds 250
-                [System.Windows.Forms.SendKeys]::SendWait("^v")
+                [KakaoWin32]::SendCtrlV()
 
                 # 팝업 대기 (최대 4초)
                 $popupHwnd = [IntPtr]::Zero
@@ -261,7 +280,7 @@ try {
 
                 if ($popupHwnd -ne [IntPtr]::Zero) {
                     Start-Sleep -Milliseconds 700
-                    [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+                    [KakaoWin32]::SendEnter()
                     Start-Sleep -Milliseconds 400
 
                     for ($att = 0; $att -lt 3; $att++) {
@@ -280,7 +299,7 @@ try {
                     }
                 } else {
                     Start-Sleep -Milliseconds 450
-                    [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+                    [KakaoWin32]::SendEnter()
                 }
 
                 $sentImages += $paths.Count
