@@ -812,26 +812,40 @@ def _bring_room_to_front(room: str) -> None:
         u32.EnumWindows(WNDENUMPROC(_cb), 0)
         hwnd = exact_hwnd or partial_hwnd
         if not hwnd:
+            _log(f"카톡방 창을 찾지 못했습니다: '{room}'")
             return
-        fg = u32.GetForegroundWindow()
-        fg_tid = u32.GetWindowThreadProcessId(fg, None) if fg else 0
-        cur_tid = k32.GetCurrentThreadId()
-        tgt_tid = u32.GetWindowThreadProcessId(hwnd, None)
-        attached = False
-        if fg_tid and fg_tid != cur_tid:
-            attached = bool(u32.AttachThreadInput(cur_tid, fg_tid, True))
-        try:
-            u32.ShowWindow(hwnd, 9)  # SW_RESTORE
-            u32.BringWindowToTop(hwnd)
-            u32.SetForegroundWindow(hwnd)
-            if tgt_tid and tgt_tid != cur_tid:
-                u32.AttachThreadInput(cur_tid, tgt_tid, True)
+        u32.keybd_event.argtypes = [ctypes.c_ubyte, ctypes.c_ubyte, ctypes.c_uint, ctypes.c_size_t]
+        for _ in range(3):
+            fg = u32.GetForegroundWindow()
+            if fg == hwnd:
+                break
+            fg_tid = u32.GetWindowThreadProcessId(fg, None) if fg else 0
+            cur_tid = k32.GetCurrentThreadId()
+            tgt_tid = u32.GetWindowThreadProcessId(hwnd, None)
+            attached = False
+            if fg_tid and fg_tid != cur_tid:
+                attached = bool(u32.AttachThreadInput(cur_tid, fg_tid, True))
+            try:
+                u32.keybd_event(0x12, 0, 0, 0)  # VK_MENU down
+                u32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                u32.BringWindowToTop(hwnd)
                 u32.SetForegroundWindow(hwnd)
-                u32.AttachThreadInput(cur_tid, tgt_tid, False)
-        finally:
-            if attached:
-                u32.AttachThreadInput(cur_tid, fg_tid, False)
-        time.sleep(0.35)
+                if tgt_tid and tgt_tid != cur_tid:
+                    u32.AttachThreadInput(cur_tid, tgt_tid, True)
+                    u32.SetForegroundWindow(hwnd)
+                    u32.AttachThreadInput(cur_tid, tgt_tid, False)
+            finally:
+                u32.keybd_event(0x12, 0, 2, 0)  # VK_MENU up
+                if attached:
+                    u32.AttachThreadInput(cur_tid, fg_tid, False)
+            time.sleep(0.25)
+        if u32.GetForegroundWindow() != hwnd:
+            fg_now = u32.GetForegroundWindow()
+            ln2 = u32.GetWindowTextLengthW(fg_now) if fg_now else 0
+            b2 = ctypes.create_unicode_buffer(max(ln2, 0) + 1)
+            if ln2 > 0:
+                u32.GetWindowTextW(fg_now, b2, ln2 + 1)
+            _log(f"카톡방 앞 화면 전환 미확인 (현재 앞 창: '{b2.value}')")
     except Exception:
         pass
 
