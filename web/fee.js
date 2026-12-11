@@ -392,20 +392,26 @@
     const cur = pct($('#feePopCur') || $('#feeCur'));
     const ddn = pct($('#feePopDdn') || $('#feeDdn'));
     const f = ($('#feePopVat') ? $('#feePopVat').checked : $('#feeVat').checked) ? 1.1 : 1;
-    const diffRate = (cur - ddn) / 100 * f;
-    const perNight = rate * diffRate;
-    const profit = perNight * nights;
-    const p15 = perNight * 15;
-    const p30 = perNight * 30;
+    const gross = rate * nights;
+    const feeCur = gross * (cur / 100) * f;
+    const feeDdn = gross * (ddn / 100) * f;
+    const netCur = gross - feeCur;
+    const netDdn = gross - feeDdn;
+    const profit = netDdn - netCur;
+    const perNight = rate * ((cur - ddn) / 100 * f);
 
-    if ($('#feePopSub')) $('#feePopSub').textContent = `${nights || 0}박 기준 더 남는 수익`;
-    if ($('#feePopProfit')) $('#feePopProfit').textContent = (profit > 0 ? '+' : '') + won(profit);
+    if ($('#feePopSub')) $('#feePopSub').textContent = `${nights || 0}박 기준 실수령 차이`;
+    if ($('#feePopProfit')) $('#feePopProfit').textContent = `${profit > 0 ? '+' : ''}${won(profit)} 차이`;
+    if ($('#feePopGrossLbl')) $('#feePopGrossLbl').textContent = `${nights || 0}박 총 매출`;
+    if ($('#feePopGross')) $('#feePopGross').textContent = won(gross);
+    if ($('#feePopCurLbl')) $('#feePopCurLbl').textContent = `${fmtPct(cur)}% 시 (수수료 ${won(feeCur)} 제외)`;
+    if ($('#feePopCurNet')) $('#feePopCurNet').textContent = won(netCur);
+    if ($('#feePopDdnLbl')) $('#feePopDdnLbl').textContent = `${fmtPct(ddn)}% 시 (수수료 ${won(feeDdn)} 제외)`;
+    if ($('#feePopDdnNet')) $('#feePopDdnNet').textContent = won(netDdn);
     if ($('#feePopPerNight')) $('#feePopPerNight').textContent = (perNight > 0 ? '+' : '') + won(perNight);
-    if ($('#feePop15')) $('#feePop15').textContent = (p15 > 0 ? '+' : '') + won(p15);
-    if ($('#feePop30')) $('#feePop30').textContent = (p30 > 0 ? '+' : '') + won(p30);
     if ($('#feePopScript')) {
       $('#feePopScript').textContent = rate > 0
-        ? `"대표님, 지금 수수료 ${fmtPct(cur)}%에서 네이버 ${fmtPct(ddn)}%로 받으시면 1박당 ${won(perNight)} 차이가 나세요. 한 달 15박이면 ${won(p15)}, 30박이면 ${won(p30)}이 더 남습니다."`
+        ? `"대표님, ${nights}박 기준 총 ${won(gross)} 매출에서 ${fmtPct(cur)}% 수수료 빠지면 ${won(netCur)} 남고, 네이버 ${fmtPct(ddn)}%로 받으시면 ${won(netDdn)} 남아서 딱 ${won(profit)} 차이가 납니다."`
         : '객단가를 입력하면 통화 멘트가 바로 나옵니다.';
     }
   }
@@ -413,15 +419,22 @@
     const script = ($('#feePopScript') && $('#feePopScript').textContent) || '';
     const name = ($('#feeName').value || '').trim() || '대표님 업체';
     const rate = n($('#feePopRate').value);
+    const nights = n($('#feePopNights').value) || 15;
     const cur = pct($('#feePopCur'));
     const ddn = pct($('#feePopDdn'));
     const f = $('#feePopVat').checked ? 1.1 : 1;
-    const perNight = rate * ((cur - ddn) / 100 * f);
+    const gross = rate * nights;
+    const feeCur = gross * (cur / 100) * f;
+    const feeDdn = gross * (ddn / 100) * f;
+    const netCur = gross - feeCur;
+    const netDdn = gross - feeDdn;
+    const profit = netDdn - netCur;
     const lines = [
-      `[${name}] 수수료 비교 (${fmtPct(cur)}% → ${fmtPct(ddn)}%)`,
-      `• 객단가 ${won(rate)} 기준 · 1박당 +${won(perNight)} 차이`,
-      `• 월 15박 기준: +${won(perNight * 15)}`,
-      `• 월 30박 기준: +${won(perNight * 30)}`,
+      `[${name}] ${nights}박 기준 수수료 비교 (${fmtPct(cur)}% vs ${fmtPct(ddn)}%)`,
+      `• ${nights}박 총 매출: ${won(gross)} (객단가 ${won(rate)})`,
+      `• ${fmtPct(cur)}% 시: 수수료 ${won(feeCur)} 제외 → ${won(netCur)} 수령`,
+      `• ${fmtPct(ddn)}% 시: 수수료 ${won(feeDdn)} 제외 → ${won(netDdn)} 수령`,
+      `• 두 금액 차이: +${won(profit)} (1박당 +${won(rate * ((cur - ddn) / 100 * f))})`,
       '',
       script,
     ];

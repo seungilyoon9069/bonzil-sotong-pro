@@ -1045,12 +1045,13 @@
       <label class="check small" style="margin-left:auto"><input type="checkbox" id="feePopVat"> 부가세</label>
     </div>
     <div class="fee-pop-result">
-      <div class="fp-sub" id="feePopSub">15박 기준 더 남는 수익</div>
-      <div class="fp-big" id="feePopProfit">0원</div>
+      <div class="fp-sub" id="feePopSub">15박 기준 비교</div>
+      <div class="fp-big" id="feePopProfit">+0원 차이</div>
       <div class="fp-rows">
-        <div><span>1박당 차액</span><b id="feePopPerNight">0원</b></div>
-        <div><span>15박 기준 차액</span><b id="feePop15">0원</b></div>
-        <div><span>30박 기준 차액</span><b id="feePop30">0원</b></div>
+        <div><span id="feePopGrossLbl">15박 총 매출</span><b id="feePopGross">0원</b></div>
+        <div><span id="feePopCurLbl">15% 빠진 금액</span><b id="feePopCurNet">0원</b></div>
+        <div><span id="feePopDdnLbl">3% 빠진 금액</span><b id="feePopDdnNet">0원</b></div>
+        <div><span>1박당 차이</span><b id="feePopPerNight">0원</b></div>
       </div>
     </div>
     <div class="fee-pop-script" id="feePopScript"></div>
@@ -1245,7 +1246,7 @@
 <script src="weekly.js?v=3289"></script>
 <script src="rank.js"></script>
 <script src="send.js"></script>
-<script src="fee.js"></script>
+<script src="fee.js?v=3290"></script>
 <script src="scratchpad.js"></script>
 <script src="settings.js"></script>
 </body>
