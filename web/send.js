@@ -91,21 +91,38 @@
   $('#matStop').onclick = stop;
 
   /* ── 숙박업 자료 ─────────────────────────────────────────── */
+  function slotOrder(m) {
+    const slots = (m && m.slots) || [];
+    const byNum = new Map(slots.map(s => [s.number, s]));
+    const raw = Array.isArray(m && m.order) ? m.order : [];
+    const out = [];
+    const seen = new Set();
+    raw.forEach(v => {
+      const n = Number(v);
+      if (byNum.has(n) && !seen.has(n)) { seen.add(n); out.push(byNum.get(n)); }
+    });
+    slots.forEach(s => { if (!seen.has(s.number)) { seen.add(s.number); out.push(s); } });
+    return out;
+  }
+
   function renderMaterials(m) {
     if (!m) return;
     $('#matRoot').textContent = m.root || '연결 안 됨';
     const grid = $('#matGrid');
     const texts = m.texts || {};
     const groups = m.groups || {};
-    grid.innerHTML = (m.slots || []).map(s => {
+    const ordered = slotOrder(m);
+    m.order = ordered.map(s => s.number);
+    grid.innerHTML = ordered.map((s, idx) => {
       const n = s.number;
+      const ordBadge = idx + 1 !== n ? `<em class="ord-pos" title="발송 순서">${idx + 1}순</em>` : '';
       if (s.type === 'photo') {
         const count = groups[String(n)] || 0;
         const samples = (m.samples && m.samples[String(n)]) || [];
         const thumbs = samples.slice(0, 12).map((_, i) =>
           `<img src="/api/send/materials/photo?number=${n}&i=${i}&t=${Date.now()}" alt="" loading="lazy">`).join('');
-        return `<div class="slot photo${count ? '' : ' off'}" data-slot="${n}">
-          <div class="sn">${labelInput(n, s.label, 'photo')}</div>
+        return `<div class="slot photo${count ? '' : ' off'}" data-slot="${n}" draggable="true">
+          <div class="sn"><span class="drag-handle" title="끌어서 순서 변경">⠿</span>${ordBadge}${labelInput(n, s.label, 'photo')}</div>
           <div class="ph-thumbs">${thumbs || '<span class="noph">사진 없음</span>'}</div>
           <div class="ph"><b>${count}장</b>${count > 12 ? `<em class="more">전체 ${count}장 중 12장 미리보기</em>` : ''}</div>
           <div class="mini">
@@ -118,8 +135,8 @@
           <input type="file" accept="image/*" multiple hidden data-file-slot="${n}">
         </div>`;
       }
-      return `<div class="slot">
-        <div class="sn">${labelInput(n, s.label, 'text')}</div>
+      return `<div class="slot" data-slot="${n}" draggable="true">
+        <div class="sn"><span class="drag-handle" title="끌어서 순서 변경">⠿</span>${ordBadge}${labelInput(n, s.label, 'text')}</div>
         <textarea data-text="${n}" rows="4" placeholder="${n}번 문구">${esc(texts[String(n)] || '')}</textarea>
         <div class="mini"><button type="button" data-copy-text="${n}">복사</button></div>
       </div>`;
@@ -165,21 +182,68 @@
     $$('#matGrid input[data-file-slot]').forEach(inp => {
       inp.onchange = () => uploadSlot(inp.dataset.fileSlot, inp.files);
     });
-    $$('#matGrid [data-slot]').forEach(card => {
-      card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('drop'); });
-      card.addEventListener('dragleave', () => card.classList.remove('drop'));
-      card.addEventListener('drop', e => {
+    let dragSlot = null;
+    $$('#matGrid .slot[data-slot]').forEach(card => {
+      card.addEventListener('dragstart', e => {
+        if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON')) {
+          e.preventDefault();
+          return;
+        }
+        dragSlot = Number(card.dataset.slot);
+        card.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(dragSlot));
+        }
+      });
+      card.addEventListener('dragend', () => {
+        dragSlot = null;
+        $$('#matGrid .slot').forEach(c => c.classList.remove('dragging', 'drag-over'));
+      });
+      card.addEventListener('dragover', e => {
         e.preventDefault();
-        card.classList.remove('drop');
+        const hasFiles = e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+        if (hasFiles) {
+          if (card.classList.contains('photo')) card.classList.add('drop');
+        } else if (dragSlot !== null && Number(card.dataset.slot) !== dragSlot) {
+          card.classList.add('drag-over');
+        }
+      });
+      card.addEventListener('dragleave', () => {
+        card.classList.remove('drop', 'drag-over');
+      });
+      card.addEventListener('drop', async e => {
+        e.preventDefault();
+        card.classList.remove('drop', 'drag-over');
         const files = [...(e.dataTransfer && e.dataTransfer.files || [])];
-        if (files.length) uploadSlot(card.dataset.slot, files);
+        if (files.length) {
+          if (card.classList.contains('photo')) uploadSlot(card.dataset.slot, files);
+          return;
+        }
+        const targetSlot = Number(card.dataset.slot);
+        if (dragSlot === null || !targetSlot || dragSlot === targetSlot) return;
+        const cur = (sd.materials.order || []).slice();
+        const fromIdx = cur.indexOf(dragSlot);
+        const toIdx = cur.indexOf(targetSlot);
+        if (fromIdx < 0 || toIdx < 0) return;
+        cur.splice(fromIdx, 1);
+        cur.splice(toIdx, 0, dragSlot);
+        dragSlot = null;
+        if (sd.materials) {
+          sd.materials.texts = readTexts();
+          sd.materials.order = cur;
+          renderMaterials(sd.materials);
+        }
+        try {
+          await App.api('/api/send/materials/order', { method: 'POST', body: { order: cur } });
+          App.toast('카드 발송 순서를 변경했습니다.');
+        } catch (err) { App.toast(err.message, true); }
       });
     });
     const sel = $('#matStartAt');
-    const total = (m.slots || []).length;
-    if (sel.options.length !== total) {
-      sel.innerHTML = Array.from({ length: total }, (_, i) => `<option value="${i + 1}">${i + 1}번</option>`).join('');
-    }
+    const prevStart = sel.value;
+    sel.innerHTML = ordered.map((s, idx) => `<option value="${s.number}">${idx + 1}번째 (${s.number}번 칸)</option>`).join('');
+    if (prevStart && ordered.some(s => String(s.number) === prevStart)) sel.value = prevStart;
   }
 
   function labelInput(n, label, kind) {
@@ -426,7 +490,8 @@
       const d = await App.api('/api/send/materials/start', {
         method: 'POST',
         body: { root: sd.materials.root, texts, rooms, room: rooms.length ? '' : typed,
-                start: Number($('#matStartAt').value || 1) },
+                start: Number($('#matStartAt').value || 1),
+                order: (sd.materials && sd.materials.order) || undefined },
       });
       renderJob(d.job); startPoll();
       App.toast(rooms.length > 1 ? `${rooms.length}개 방 연속 발송을 시작했습니다.` : '자료 발송을 시작했습니다.');

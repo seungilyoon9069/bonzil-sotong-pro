@@ -657,6 +657,10 @@ class Handler(BaseHTTPRequestHandler):
             labels = kakao.save_labels(body.get("labels") or {})
             self._json({"ok": True, "labels": labels})
             return
+        if path == "/api/send/materials/order":
+            order = kakao.save_order(body.get("order") or [])
+            self._json({"ok": True, "order": order})
+            return
         if path == "/api/send/materials/root":
             root = str(body.get("root") or "").strip()
             if root and not Path(root).is_dir():

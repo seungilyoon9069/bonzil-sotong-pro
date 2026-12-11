@@ -130,6 +130,36 @@ def save_labels(labels: dict) -> dict:
     return load_labels()
 
 
+def _normalize_order(raw) -> list[int]:
+    """1..SLOT_COUNT 카드 순서를 정규화한다(누락 번호는 뒤에 채운다)."""
+    seen: set[int] = set()
+    out: list[int] = []
+    if isinstance(raw, list):
+        for v in raw:
+            try:
+                n = int(v)
+            except Exception:
+                continue
+            if 1 <= n <= SLOT_COUNT and n not in seen:
+                seen.add(n)
+                out.append(n)
+    for n in range(1, SLOT_COUNT + 1):
+        if n not in seen:
+            out.append(n)
+    return out
+
+
+def load_order() -> list[int]:
+    state = config.read_state()
+    return _normalize_order(state.get("materials_order"))
+
+
+def save_order(order: list) -> list[int]:
+    cleaned = _normalize_order(order)
+    config.write_state({"materials_order": cleaned})
+    return cleaned
+
+
 def materials_state() -> dict:
     state = config.read_state()
     root = resolve_root(state.get("materials_root") or "")
@@ -144,6 +174,7 @@ def materials_state() -> dict:
         "auto": bool(not state.get("materials_root") and root),
         "texts": load_texts(),
         "labels": labels,
+        "order": load_order(),
         "count": SLOT_COUNT,
         "slots": [{
             "number": n,
@@ -307,7 +338,7 @@ def _exe(name: str) -> Path:
     return p
 
 
-def _run_queue(exe: Path, mode: str, payload, *, timeout: int) -> dict:
+def _run_queue(exe: Path, mode: str, payload, *, timeout: int, subjob: bool = False) -> dict:
     """exe 를 실행하고 stdout JSON 줄을 진행 상태로 반영한다."""
     global PROC, STOP_FILE, INPUT_FILE
     config.ensure_dirs()
@@ -373,7 +404,13 @@ def _run_queue(exe: Path, mode: str, payload, *, timeout: int) -> dict:
                 if isinstance(ev.get("message"), str) and ev["message"]:
                     JOB["message"] = ev["message"]
                 if isinstance(ev.get("state"), str):
-                    JOB["state"] = ev["state"] if ev["state"] != "sending" else "running"
+                    st = ev["state"]
+                    if subjob:
+                        JOB["state"] = "running"
+                    else:
+                        JOB["state"] = st if st != "sending" else "running"
+                    if st in ("done", "error", "stopped"):
+                        break
             if stop.exists():
                 _log("중단 요청을 보냈습니다.")
             if time.time() > deadline:
@@ -381,9 +418,13 @@ def _run_queue(exe: Path, mode: str, payload, *, timeout: int) -> dict:
                 PROC.kill()
                 break
         try:
-            PROC.wait(timeout=10)
+            PROC.wait(timeout=4)
         except Exception:
-            PROC.kill()
+            try:
+                PROC.terminate()
+                PROC.wait(timeout=2)
+            except Exception:
+                PROC.kill()
     watchdog.cancel()
     code = PROC.returncode
     PROC = None
@@ -695,9 +736,12 @@ def start_materials(payload: dict) -> dict:
     groups = scanned.get("groups") or {}
     paths = scanned.get("paths") or {}
 
+    order = _normalize_order(payload.get("order") or load_order())
+    start_pos = order.index(start_at) if start_at in order else 0
+
     items = []
     missing = []
-    for n in range(start_at, SLOT_COUNT + 1):
+    for n in order[start_pos:]:
         if n in skip:
             continue
         if n in GROUP_SLOTS:
@@ -732,23 +776,22 @@ def start_materials(payload: dict) -> dict:
 
 
 def _stage_materials_folder(items: list) -> Path:
-    """KakaoBatchSender.exe 'send' 모드가 읽을 수 있도록 번호순 임시 폴더를 만든다."""
+    """KakaoBatchSender.exe 'send' 모드가 읽을 수 있도록 발송 순번(seq)으로 임시 폴더를 만든다."""
     import shutil
     stage = config.DATA / "send-stage" / f"mat-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
     stage.mkdir(parents=True, exist_ok=True)
-    for item in items:
-        num = int(item.get("number") or 0)
+    for seq, item in enumerate(items, 1):
         if "text" in item:
             body = str(item["text"] or "").strip()
             if body:
-                (stage / f"{num:02d}_text.txt").write_text(body, encoding="utf-8")
+                (stage / f"{seq:02d}_text.txt").write_text(body, encoding="utf-8")
         elif "paths" in item:
             for i, src_str in enumerate(item["paths"] or [], 1):
                 src = Path(src_str)
                 if not src.is_file():
                     continue
                 ext = src.suffix or ".jpg"
-                dst = stage / f"{num:02d}_{i:03d}{ext}"
+                dst = stage / f"{seq:02d}_{i:03d}{ext}"
                 try:
                     os.link(src, dst)
                 except Exception:
@@ -867,6 +910,7 @@ def _send_materials_rooms(exe: Path, items: list, rooms: list[str]) -> dict:
             if CANCEL.is_set():
                 break
             with JOB_LOCK:
+                JOB["state"] = "running"
                 JOB["roomIndex"] = idx
                 JOB["room"] = room
                 JOB["rooms"][idx - 1]["state"] = "sending"
@@ -875,7 +919,7 @@ def _send_materials_rooms(exe: Path, items: list, rooms: list[str]) -> dict:
             _log(f"[{idx}/{total}] '{room}' 으로 {len(items)}개 항목을 보냅니다.")
             try:
                 _bring_room_to_front(room)
-                result = _run_queue(exe, "send", {"folder": str(stage_dir), "room": room}, timeout=1800)
+                result = _run_queue(exe, "send", {"folder": str(stage_dir), "room": room}, timeout=1800, subjob=True)
                 if not result:
                     raise SendError("방을 찾지 못한 것 같습니다. 카톡에서 방 이름을 확인해 주세요.")
             except SendError as e:

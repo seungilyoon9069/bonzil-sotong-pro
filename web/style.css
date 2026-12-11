@@ -1006,6 +1006,12 @@ label.switch input{width:15px;height:15px;accent-color:var(--navy)}
   color:#64748b;font-size:11px;border:1px dashed #cbd5e1}
 .drop-hint{font-size:9.5px;color:#94a3b8;text-align:center}
 .slot.drop{border-color:#2a5bd7;box-shadow:0 0 0 3px rgba(42,91,215,.12)}
+.slot[draggable="true"]{cursor:grab}
+.slot.dragging{opacity:.45;cursor:grabbing;transform:scale(.98)}
+.slot.drag-over{border-color:#2a5bd7;background:#eff6ff;box-shadow:0 0 0 3px rgba(42,91,215,.22)}
+.drag-handle{display:inline-flex;align-items:center;justify-content:center;color:#94a3b8;font-size:13px;cursor:grab;padding:0 3px 0 0;user-select:none}
+.slot:hover .drag-handle{color:#475569}
+.ord-pos{font-style:normal;font-size:10px;font-weight:700;color:#2a5bd7;background:#dbeafe;border-radius:4px;padding:1px 5px;margin-right:3px}
 
 /* ── 반응형 */
 @media(max-width:1400px){
