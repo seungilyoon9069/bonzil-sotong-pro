@@ -59,9 +59,10 @@ def _week_dates(start_date: str) -> dict:
 
 def _default_weeks() -> dict:
     return {
-        "1": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": ""},
-        "2": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": ""},
-        "3": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": ""},
+        "1": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": "", "checks": {}},
+        "2": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": "", "checks": {}},
+        "3": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": "", "checks": {}},
+        "4": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": "", "checks": {}},
     }
 
 
@@ -277,7 +278,7 @@ def upsert_item(payload: dict) -> dict:
                 existing[k] = str(payload[k]).strip()
         if isinstance(payload.get("weeks"), dict):
             wks = existing.setdefault("weeks", _default_weeks())
-            for w in ("1", "2", "3"):
+            for w in ("1", "2", "3", "4"):
                 if isinstance(payload["weeks"].get(w), dict):
                     wks[w] = {**wks.get(w, {}), **payload["weeks"][w]}
         item = existing
