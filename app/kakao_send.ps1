@@ -168,6 +168,26 @@ public static class KakaoWin32 {
         }
     }
 
+    public static void FocusInputInChat(IntPtr chatHwnd) {
+        IntPtr edit = IntPtr.Zero;
+        EnumChildWindows(chatHwnd, (child, lp) => {
+            if (!IsWindowVisible(child)) return true;
+            string cls = GetClass(child);
+            if (cls.IndexOf("RICHEDIT", StringComparison.OrdinalIgnoreCase) >= 0) {
+                edit = child;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+        if (edit != IntPtr.Zero) {
+            RECT r;
+            if (GetWindowRect(edit, out r) && (r.Right - r.Left) > 20 && (r.Bottom - r.Top) > 10) {
+                LeftClick((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
+                System.Threading.Thread.Sleep(80);
+            }
+        }
+    }
+
     public static IntPtr FindPopupWindow(IntPtr chatHwnd) {
         IntPtr fg = GetForegroundWindow();
         if (fg != IntPtr.Zero && fg != chatHwnd) return fg;
@@ -181,7 +201,8 @@ public static class KakaoWin32 {
             if (pid != chatPid) return true;
             string cls = GetClass(hWnd);
             string t = GetText(hWnd);
-            if (cls == "#32770" || t.Contains("전송") || t.Contains("파일") || t.Contains("사진")) {
+            if (cls == "#32770" || t.Contains("전송") || t.Contains("파일") || t.Contains("사진") || t.Contains("이미지") ||
+                (cls.StartsWith("EVA_Window", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(t))) {
                 found = hWnd;
                 return false;
             }
@@ -197,11 +218,12 @@ public static class KakaoWin32 {
 "@
 
 [void][KakaoWin32]::SetProcessDPIAware()
+$script:Utf8Out = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object System.Text.UTF8Encoding($false)))
+$script:Utf8Out.AutoFlush = $true
 
 function Emit-Event($obj) {
     $json = $obj | ConvertTo-Json -Compress
-    [Console]::Out.WriteLine($json)
-    [Console]::Out.Flush()
+    $script:Utf8Out.WriteLine($json)
 }
 
 try {
@@ -245,6 +267,7 @@ try {
             Emit-Event @{ state = "error"; message = "대상 채팅방에서 다른 창('$fgTitle')으로 이동해 발송을 중단했습니다."; sentText = $sentText; sentImages = $sentImages }
             exit 1
         }
+        [KakaoWin32]::FocusInputInChat($chatHwnd)
         Start-Sleep -Milliseconds 180
 
         if ($null -ne $item.text -and [string]$item.text -ne "") {
