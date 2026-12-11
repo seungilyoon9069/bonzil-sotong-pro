@@ -241,7 +241,7 @@ try {
                 [KakaoWin32]::SendEnter()
                 $sentText++
                 Emit-Event @{ state = "sending"; item = $num; sentText = $sentText; sentImages = $sentImages; phase = "문구 발송"; message = "${num}번 문구 발송 (${sentText}건)" }
-                Start-Sleep -Milliseconds 750
+                Start-Sleep -Milliseconds 1100
             }
         }
         elseif ($null -ne $item.paths) {
@@ -306,7 +306,7 @@ try {
                 Emit-Event @{ state = "sending"; item = $num; sentText = $sentText; sentImages = $sentImages; phase = "사진 발송"; message = "${num}번째 사진 ${($paths.Count)}장 발송 (누계 ${sentImages}장)" }
 
                 [void][KakaoWin32]::FocusWindow($chatHwnd, 4)
-                $waitMs = 1400 + ($paths.Count * 120)
+                $waitMs = 2200 + ($paths.Count * 350)
                 Start-Sleep -Milliseconds $waitMs
             }
         }

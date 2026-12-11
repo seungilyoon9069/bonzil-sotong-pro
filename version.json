@@ -1,5 +1,5 @@
 {
- "version": "3.2.81",
- "build": "20261211-1111",
- "notes": "SendKeys 모달 무한 대기 버그 제거(Win32 keybd_event 직접 입력), SetProcessDPIAware 적용, UTF-8 BOM 적용"
+ "version": "3.2.82",
+ "build": "20261211-1116",
+ "notes": "사진 업로드 완료 전에 다음 문구가 먼저 전송되어 순서가 뒤섞이지 않도록 문구·사진 전송 후 안전 대기 시간 보강"
 }
