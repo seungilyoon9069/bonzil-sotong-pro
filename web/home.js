@@ -227,9 +227,9 @@
       let changed = false;
 
       const localInf = localStorage.getItem(INFORM_KEY) || '';
-      if (localInf && localInf !== INFORM_DEFAULT && !srv.inform) {
-        patch.inform = localInf;
-      } else if ((!localInf || localInf === INFORM_DEFAULT) && srv.inform) {
+      if (localInf && localInf !== INFORM_DEFAULT && (!srv.inform || localInf.length >= srv.inform.length)) {
+        if (localInf !== srv.inform) patch.inform = localInf;
+      } else if (srv.inform && localInf !== srv.inform) {
         localStorage.setItem(INFORM_KEY, srv.inform);
         const f = $('#informText'); if (f) f.value = srv.inform;
         const cf = $('#calInformText'); if (cf) cf.value = srv.inform;
@@ -237,9 +237,9 @@
 
       const SUB_KEY_N = 'bonjil-inform-sub:pro';
       const localSub = localStorage.getItem(SUB_KEY_N) || '';
-      if (localSub && !srv.sub_inform) {
-        patch.sub_inform = localSub;
-      } else if (!localSub && srv.sub_inform) {
+      if (localSub && (!srv.sub_inform || localSub.length >= srv.sub_inform.length)) {
+        if (localSub !== srv.sub_inform) patch.sub_inform = localSub;
+      } else if (srv.sub_inform && localSub !== srv.sub_inform) {
         localStorage.setItem(SUB_KEY_N, srv.sub_inform);
         const sf = $('#informSubText'); if (sf) sf.value = srv.sub_inform;
         const csf = $('#calInformSubText'); if (csf) csf.value = srv.sub_inform;
@@ -247,10 +247,11 @@
 
       const pk = priorityKey();
       const localPri = JSON.parse(localStorage.getItem(pk) || '[]');
-      if (localPri.length > 0 && !(srv.priority && srv.priority.length)) {
+      const srvPri = Array.isArray(srv.priority) ? srv.priority : [];
+      if (localPri.length > srvPri.length) {
         patch.priority = localPri;
-      } else if (localPri.length === 0 && Array.isArray(srv.priority) && srv.priority.length > 0) {
-        localStorage.setItem(pk, JSON.stringify(srv.priority));
+      } else if (srvPri.length > localPri.length) {
+        localStorage.setItem(pk, JSON.stringify(srvPri));
         changed = true;
       }
 
