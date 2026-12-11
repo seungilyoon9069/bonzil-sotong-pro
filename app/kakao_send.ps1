@@ -168,6 +168,28 @@ public static class KakaoWin32 {
         }
     }
 
+    public static IntPtr FindPopupWindow(IntPtr chatHwnd) {
+        IntPtr fg = GetForegroundWindow();
+        if (fg != IntPtr.Zero && fg != chatHwnd) return fg;
+        uint chatPid;
+        GetWindowThreadProcessId(chatHwnd, out chatPid);
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hWnd, lp) => {
+            if (hWnd == chatHwnd || !IsWindowVisible(hWnd)) return true;
+            uint pid;
+            GetWindowThreadProcessId(hWnd, out pid);
+            if (pid != chatPid) return true;
+            string cls = GetClass(hWnd);
+            string t = GetText(hWnd);
+            if (cls == "#32770" || t.Contains("전송") || t.Contains("파일") || t.Contains("사진")) {
+                found = hWnd;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
     public static bool IsEscPressed() {
         return (GetAsyncKeyState(0x1B) & 0x8000) != 0;
     }
@@ -247,74 +269,83 @@ try {
             }
         }
         elseif ($null -ne $item.paths) {
-            $paths = @($item.paths | ForEach-Object { [System.IO.Path]::GetFullPath([string]$_) } | Where-Object { Test-Path -LiteralPath $_ })
-            if ($paths.Count -gt 0) {
-                $sc = New-Object System.Collections.Specialized.StringCollection
-                foreach ($p in $paths) { [void]$sc.Add($p) }
-                $copied = $false
-                for ($r = 0; $r -lt 5; $r++) {
-                    try {
-                        [System.Windows.Forms.Clipboard]::SetFileDropList($sc)
+            $rawPaths = @($item.paths)
+            $paths = @($rawPaths | ForEach-Object { [System.IO.Path]::GetFullPath([string]$_) } | Where-Object { Test-Path -LiteralPath $_ })
+            if ($paths.Count -eq 0) {
+                Emit-Event @{ state = "error"; item = $num; message = "${num}번째 사진 파일을 찾지 못했습니다 (경로 $($rawPaths.Count)개)." }
+                exit 1
+            }
+            $sc = New-Object System.Collections.Specialized.StringCollection
+            foreach ($p in $paths) { [void]$sc.Add($p) }
+            $copied = $false
+            for ($r = 0; $r -lt 5; $r++) {
+                try {
+                    [System.Windows.Forms.Clipboard]::SetFileDropList($sc)
+                    if ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) {
                         $copied = $true
                         break
-                    } catch { Start-Sleep -Milliseconds 100 }
-                }
-                if (-not $copied) { throw "클립보드 사진 복사 실패 (${num}번째)" }
-                Start-Sleep -Milliseconds 250
-                [KakaoWin32]::SendCtrlV()
-
-                # 팝업 대기 (최대 4초)
-                $popupHwnd = [IntPtr]::Zero
-                $waited = 0
-                while ($waited -lt 4000) {
-                    if ([KakaoWin32]::IsEscPressed()) {
-                        Emit-Event @{ state = "stopped"; message = "ESC 키로 발송을 중단했습니다."; sentText = $sentText; sentImages = $sentImages }
-                        exit 0
                     }
-                    $fg = [KakaoWin32]::GetForegroundWindow()
-                    if ($fg -ne [IntPtr]::Zero -and $fg -ne $chatHwnd) {
-                        $popupHwnd = $fg
+                } catch { Start-Sleep -Milliseconds 100 }
+            }
+            if (-not $copied) { throw "클립보드 사진 복사 실패 (${num}번째)" }
+            Start-Sleep -Milliseconds 300
+            [KakaoWin32]::SendCtrlV()
+
+            # 팝업 대기 (최대 4초)
+            $popupHwnd = [IntPtr]::Zero
+            $waited = 0
+            while ($waited -lt 4000) {
+                if ([KakaoWin32]::IsEscPressed()) {
+                    Emit-Event @{ state = "stopped"; message = "ESC 키로 발송을 중단했습니다."; sentText = $sentText; sentImages = $sentImages }
+                    exit 0
+                }
+                $popupHwnd = [KakaoWin32]::FindPopupWindow($chatHwnd)
+                if ($popupHwnd -ne [IntPtr]::Zero) {
+                    break
+                }
+                if ($waited -eq 1200) {
+                    # Ctrl+V가 안 먹혔으면 1회 재시도
+                    [KakaoWin32]::SendCtrlV()
+                }
+                Start-Sleep -Milliseconds 80
+                $waited += 80
+            }
+
+            if ($popupHwnd -ne [IntPtr]::Zero) {
+                [void][KakaoWin32]::FocusWindow($popupHwnd, 2)
+                Start-Sleep -Milliseconds 700
+                [KakaoWin32]::SendEnter()
+                Start-Sleep -Milliseconds 450
+
+                for ($att = 0; $att -lt 4; $att++) {
+                    if (-not [KakaoWin32]::IsWindowVisible($popupHwnd)) {
                         break
                     }
-                    Start-Sleep -Milliseconds 60
-                    $waited += 60
-                }
-
-                if ($popupHwnd -ne [IntPtr]::Zero) {
-                    Start-Sleep -Milliseconds 700
-                    [KakaoWin32]::SendEnter()
-                    Start-Sleep -Milliseconds 400
-
-                    for ($att = 0; $att -lt 4; $att++) {
-                        if (-not [KakaoWin32]::IsWindowVisible($popupHwnd) -or [KakaoWin32]::GetForegroundWindow() -ne $popupHwnd) {
-                            break
-                        }
-                        [KakaoWin32]::ClickSendOnPopup($popupHwnd, $att)
-                        Start-Sleep -Milliseconds 450
-                    }
-
-                    $closeWait = 0
-                    while ($closeWait -lt 4500) {
-                        if (-not [KakaoWin32]::IsWindowVisible($popupHwnd)) { break }
-                        Start-Sleep -Milliseconds 80
-                        $closeWait += 80
-                    }
-                    if ([KakaoWin32]::IsWindowVisible($popupHwnd)) {
-                        Emit-Event @{ state = "error"; message = "${num}번째 사진 전송 팝업이 닫히지 않아 중단했습니다."; sentText = $sentText; sentImages = $sentImages }
-                        exit 1
-                    }
-                } else {
+                    [KakaoWin32]::ClickSendOnPopup($popupHwnd, $att)
                     Start-Sleep -Milliseconds 450
-                    [KakaoWin32]::SendEnter()
                 }
 
-                $sentImages += $paths.Count
-                Emit-Event @{ state = "sending"; item = $num; sentText = $sentText; sentImages = $sentImages; phase = "사진 발송"; message = "${num}번째 사진 ${($paths.Count)}장 발송 (누계 ${sentImages}장)" }
-
-                [void][KakaoWin32]::FocusWindow($chatHwnd, 4)
-                $waitMs = 2200 + ($paths.Count * 350)
-                Start-Sleep -Milliseconds $waitMs
+                $closeWait = 0
+                while ($closeWait -lt 4500) {
+                    if (-not [KakaoWin32]::IsWindowVisible($popupHwnd)) { break }
+                    Start-Sleep -Milliseconds 80
+                    $closeWait += 80
+                }
+                if ([KakaoWin32]::IsWindowVisible($popupHwnd)) {
+                    Emit-Event @{ state = "error"; message = "${num}번째 사진 전송 팝업이 닫히지 않아 중단했습니다."; sentText = $sentText; sentImages = $sentImages }
+                    exit 1
+                }
+            } else {
+                Emit-Event @{ state = "error"; message = "${num}번째 사진 전송 팝업이 뜨지 않았습니다 (사진 $($paths.Count)장)."; sentText = $sentText; sentImages = $sentImages }
+                exit 1
             }
+
+            $sentImages += $paths.Count
+            Emit-Event @{ state = "sending"; item = $num; sentText = $sentText; sentImages = $sentImages; phase = "사진 발송"; message = "${num}번째 사진 ${($paths.Count)}장 발송 (누계 ${sentImages}장)" }
+
+            [void][KakaoWin32]::FocusWindow($chatHwnd, 4)
+            $waitMs = 2200 + ($paths.Count * 350)
+            Start-Sleep -Milliseconds $waitMs
         }
     }
 
