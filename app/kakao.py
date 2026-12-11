@@ -756,6 +756,86 @@ def _stage_materials_folder(items: list) -> Path:
     return stage
 
 
+def _bring_room_to_front(room: str) -> None:
+    """Windows 포커스 잠금을 우회해 대상 카톡 채팅방 창을 강제로 맨 앞으로 띄운다."""
+    if os.name != "nt" or not room:
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u32 = ctypes.WinDLL("user32", use_last_error=True)
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        u32.AllowSetForegroundWindow.argtypes = [wintypes.DWORD]
+        u32.IsWindowVisible.argtypes = [wintypes.HWND]
+        u32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+        u32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        u32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        u32.GetForegroundWindow.restype = wintypes.HWND
+        u32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        u32.SetForegroundWindow.argtypes = [wintypes.HWND]
+        u32.BringWindowToTop.argtypes = [wintypes.HWND]
+        u32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+        k32.GetCurrentThreadId.restype = wintypes.DWORD
+
+        u32.AllowSetForegroundWindow(0xFFFFFFFF)  # ASFW_ANY
+        target_low = room.strip().lower()
+        exact_hwnd = None
+        partial_hwnd = None
+
+        def _cb(hwnd, _lp):
+            nonlocal exact_hwnd, partial_hwnd
+            if not u32.IsWindowVisible(hwnd):
+                return True
+            cls_buf = ctypes.create_unicode_buffer(256)
+            u32.GetClassNameW(hwnd, cls_buf, 256)
+            cls = cls_buf.value.lower()
+            if not ("kakao" in cls or cls.startswith("eva")):
+                return True
+            ln = u32.GetWindowTextLengthW(hwnd)
+            if ln <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(ln + 1)
+            u32.GetWindowTextW(hwnd, buf, ln + 1)
+            t = buf.value.strip()
+            if not t or t in ("카카오톡", "KakaoTalk"):
+                return True
+            t_low = t.lower()
+            if t_low == target_low:
+                exact_hwnd = hwnd
+                return False
+            if target_low in t_low and partial_hwnd is None:
+                partial_hwnd = hwnd
+            return True
+
+        u32.EnumWindows(WNDENUMPROC(_cb), 0)
+        hwnd = exact_hwnd or partial_hwnd
+        if not hwnd:
+            return
+        fg = u32.GetForegroundWindow()
+        fg_tid = u32.GetWindowThreadProcessId(fg, None) if fg else 0
+        cur_tid = k32.GetCurrentThreadId()
+        tgt_tid = u32.GetWindowThreadProcessId(hwnd, None)
+        attached = False
+        if fg_tid and fg_tid != cur_tid:
+            attached = bool(u32.AttachThreadInput(cur_tid, fg_tid, True))
+        try:
+            u32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            u32.BringWindowToTop(hwnd)
+            u32.SetForegroundWindow(hwnd)
+            if tgt_tid and tgt_tid != cur_tid:
+                u32.AttachThreadInput(cur_tid, tgt_tid, True)
+                u32.SetForegroundWindow(hwnd)
+                u32.AttachThreadInput(cur_tid, tgt_tid, False)
+        finally:
+            if attached:
+                u32.AttachThreadInput(cur_tid, fg_tid, False)
+        time.sleep(0.35)
+    except Exception:
+        pass
+
+
 def _send_materials_rooms(exe: Path, items: list, rooms: list[str]) -> dict:
     """고른 방마다 같은 자료를 차례로 보낸다(방 하나가 실패해도 다음 방으로 계속)."""
     import shutil
@@ -780,6 +860,7 @@ def _send_materials_rooms(exe: Path, items: list, rooms: list[str]) -> dict:
                 JOB["phase"] = "발송 중"
             _log(f"[{idx}/{total}] '{room}' 으로 {len(items)}개 항목을 보냅니다.")
             try:
+                _bring_room_to_front(room)
                 result = _run_queue(exe, "send", {"folder": str(stage_dir), "room": room}, timeout=1800)
                 if not result:
                     raise SendError("방을 찾지 못한 것 같습니다. 카톡에서 방 이름을 확인해 주세요.")
