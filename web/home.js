@@ -205,11 +205,74 @@
      그 업체의 정기 관리 리포트를 보낸다. 오늘 도래한 업체를 홈 화면 맨 위에 모아 보여 준다. */
   const CARE_SENT_PREFIX = 'bonjil-care-sent:';
   function careSentKey() { return CARE_SENT_PREFIX + (state.memo && state.memo.path ? state.memo.path : 'default'); }
+  function syncUiStateToServer(patch) {
+    try {
+      fetch('/api/ui-state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: patch }),
+      }).catch(() => {});
+    } catch (e) { }
+  }
+
+  let _uiSyncDone = false;
+  async function syncUiStateInit() {
+    if (_uiSyncDone) return;
+    _uiSyncDone = true;
+    try {
+      const res = await fetch('/api/ui-state');
+      const j = await res.json();
+      const srv = (j && j.ok && j.state) || {};
+      const patch = {};
+      let changed = false;
+
+      const localInf = localStorage.getItem(INFORM_KEY) || '';
+      if (localInf && localInf !== INFORM_DEFAULT && !srv.inform) {
+        patch.inform = localInf;
+      } else if ((!localInf || localInf === INFORM_DEFAULT) && srv.inform) {
+        localStorage.setItem(INFORM_KEY, srv.inform);
+        const f = $('#informText'); if (f) f.value = srv.inform;
+        const cf = $('#calInformText'); if (cf) cf.value = srv.inform;
+      }
+
+      const SUB_KEY_N = 'bonjil-inform-sub:pro';
+      const localSub = localStorage.getItem(SUB_KEY_N) || '';
+      if (localSub && !srv.sub_inform) {
+        patch.sub_inform = localSub;
+      } else if (!localSub && srv.sub_inform) {
+        localStorage.setItem(SUB_KEY_N, srv.sub_inform);
+        const sf = $('#informSubText'); if (sf) sf.value = srv.sub_inform;
+        const csf = $('#calInformSubText'); if (csf) csf.value = srv.sub_inform;
+      }
+
+      const pk = priorityKey();
+      const localPri = JSON.parse(localStorage.getItem(pk) || '[]');
+      if (localPri.length > 0 && !(srv.priority && srv.priority.length)) {
+        patch.priority = localPri;
+      } else if (localPri.length === 0 && Array.isArray(srv.priority) && srv.priority.length > 0) {
+        localStorage.setItem(pk, JSON.stringify(srv.priority));
+        changed = true;
+      }
+
+      const ck = careSentKey();
+      const localCare = JSON.parse(localStorage.getItem(ck) || '{}');
+      if (Object.keys(localCare).length > 0 && !srv.care_sent) {
+        patch.care_sent = localCare;
+      } else if (Object.keys(localCare).length === 0 && srv.care_sent && typeof srv.care_sent === 'object') {
+        localStorage.setItem(ck, JSON.stringify(srv.care_sent));
+        changed = true;
+      }
+
+      if (Object.keys(patch).length > 0) syncUiStateToServer(patch);
+      if (changed) render();
+    } catch (e) { }
+  }
+
   function careSentMap() {
     try { return JSON.parse(localStorage.getItem(careSentKey()) || '{}') || {}; } catch (e) { return {}; }
   }
   function writeCareSent(map) {
-    try { localStorage.setItem(careSentKey(), JSON.stringify(map)); return true; }
+    try { localStorage.setItem(careSentKey(), JSON.stringify(map)); syncUiStateToServer({ care_sent: map }); return true; }
     catch (e) { App.toast('이 PC에 발송 기록을 저장할 수 없습니다.', true); return false; }
   }
   function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
@@ -504,6 +567,7 @@
       timer = setTimeout(() => {
         try {
           localStorage.setItem(INFORM_KEY, field.value);
+          syncUiStateToServer({ inform: field.value });
           const calField = $('#calInformText');
           if (calField && calField.value !== field.value) calField.value = field.value;
           if (status) status.textContent = '이 PC에 자동 저장됨 · ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
@@ -539,6 +603,7 @@
         subTimer = setTimeout(() => {
           try {
             localStorage.setItem(SUB_KEY, subField.value);
+            syncUiStateToServer({ sub_inform: subField.value });
             const calSub = $('#calInformSubText');
             if (calSub && calSub.value !== subField.value) calSub.value = subField.value;
             if (status) status.textContent = '이 PC에 자동 저장됨 · ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
@@ -707,7 +772,9 @@
   function togglePriority(key) {
     const set = prioritySet();
     if (set.has(key)) set.delete(key); else set.add(key);
-    try { localStorage.setItem(priorityKey(), JSON.stringify([...set])); } catch (e) { }
+    const arr = [...set];
+    try { localStorage.setItem(priorityKey(), JSON.stringify(arr)); } catch (e) { }
+    syncUiStateToServer({ priority: arr });
     render();
     return set.has(key);
   }
@@ -1387,6 +1454,7 @@
   };
 
   initInform();
+  syncUiStateInit();
   App.register('home', { render, refresh: render, openDrawer, move, openSelected });
 
   // 다른 모듈에서 현재 큐가 필요할 때

@@ -26,6 +26,7 @@
       <button type="button" data-tab="secretary" data-sub="live">영업 브리핑</button>
       <button type="button" data-tab="diagnosis">진단 리포트</button>
       <button type="button" data-tab="care">관리 리포트</button>
+      <button type="button" data-tab="weekly">1개월 점검</button>
       <button type="button" data-tab="rank">순위 추적</button>
       <button type="button" data-tab="send">발송 센터</button>
       <button type="button" data-tab="fee">수수료 리포트</button>
@@ -661,6 +662,60 @@
     </section>
 
     <!-- ═══════════════════════════════ 순위 추적 -->
+    <!-- ── 1개월 점검 (1·2·3주차 전화 관리) ── -->
+    <section class="page hidden" id="page-weekly">
+      <div class="diag-wrap">
+        <div class="diag-head">
+          <div>
+            <h2>1개월 계약 업체 · 1·2·3주차 전화 점검</h2>
+            <p class="sub">진단 리포트 발송 후 1·2·3주차 통화 시 무엇이 개선됐고 무엇이 남았는지 자동 비교하고, 막힌 부분을 기록합니다.</p>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="primary" id="wkToggleAdd">+ 1개월 업체 등록</button>
+          </div>
+        </div>
+
+        <section class="card hidden" id="wkAddCard" style="margin-bottom:14px">
+          <h3 style="margin:0 0 10px">1개월 계약 업체 등록</h3>
+          <div class="form-grid">
+            <label>진단 이력에서 불러오기 <span class="opt">선택</span>
+              <select id="wkHistSelect"><option value="">직접 입력 또는 진단 기록 선택</option></select>
+            </label>
+            <label>진단 보낸 날짜 <span class="req">필수</span>
+              <input type="date" id="wkStartDate">
+            </label>
+            <label>업체명 <span class="req">필수</span>
+              <input id="wkName" placeholder="예: 경주휴펜션" autocomplete="off">
+            </label>
+            <label>대표님 연락처 <span class="opt">선택</span>
+              <input id="wkPhone" placeholder="010-0000-0000" autocomplete="off">
+            </label>
+            <label class="span2">네이버 플레이스 주소 <span class="req">필수</span>
+              <input id="wkPlace" placeholder="https://naver.me/... 또는 place.naver.com/..." autocomplete="off">
+            </label>
+            <label class="span2">핵심 키워드 <span class="opt">선택</span>
+              <input id="wkKeyword" placeholder="예: 경주 감성펜션 (비우면 자동)" autocomplete="off">
+            </label>
+          </div>
+          <div class="btn-row" style="margin-top:10px">
+            <button type="button" class="primary" id="wkSaveNew">업체 등록</button>
+            <button type="button" class="ghost" id="wkCancelNew">닫기</button>
+          </div>
+        </section>
+
+        <div class="weekly-grid" style="display:grid;grid-template-columns:280px 1fr;gap:14px;align-items:start">
+          <aside class="card" style="padding:12px">
+            <div style="font-weight:700;margin-bottom:8px">관리 업체 (<span id="wkCount">0</span>)</div>
+            <div id="wkList" style="display:flex;flex-direction:column;gap:6px"></div>
+          </aside>
+
+          <section class="card" id="wkDetail" style="padding:16px">
+            <div class="muted">왼쪽에서 업체를 선택하거나 '+ 1개월 업체 등록'으로 추가해 주세요.</div>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <section class="page hidden" id="page-rank">
       <section class="card">
         <div class="card-head"><h3>📈 네이버 플레이스 · 실시간예약 순위 추적</h3><span class="muted">키워드 자동 추출 · 일자별 순위 · 상위 15곳</span></div>
@@ -1187,6 +1242,7 @@
 <script src="contract.js"></script>
 <script src="diagnosis.js"></script>
 <script src="care.js"></script>
+<script src="weekly.js"></script>
 <script src="rank.js"></script>
 <script src="send.js"></script>
 <script src="fee.js"></script>

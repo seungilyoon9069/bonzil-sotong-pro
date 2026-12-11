@@ -72,7 +72,7 @@
   App.register = function (name, page) { App.state.pages[name] = page; };
 
   App.go = function (tab) {
-    const pages = ['home', 'calendar', 'secretary', 'diagnosis', 'care', 'rank', 'send', 'fee', 'contract'];
+    const pages = ['home', 'calendar', 'secretary', 'diagnosis', 'care', 'weekly', 'rank', 'send', 'fee', 'contract'];
     if (!pages.includes(tab)) tab = 'home';
     if (App.state.drawerKey) {
       if (tab !== 'home') {
@@ -319,7 +319,7 @@
     App.go(isRankPopup ? 'rank' : (pagesInclude(hash) ? hash : 'home'));
     startPolling();
   };
-  function pagesInclude(t) { return ['home', 'calendar', 'secretary', 'diagnosis', 'care', 'rank', 'send', 'fee', 'contract'].includes(t); }
+  function pagesInclude(t) { return ['home', 'calendar', 'secretary', 'diagnosis', 'care', 'weekly', 'rank', 'send', 'fee', 'contract'].includes(t); }
 
   function refreshPages() {
     Object.values(App.state.pages).forEach(p => { if (p.refresh) { try { p.refresh(); } catch (e) { console.error(e); } } });

@@ -20,7 +20,7 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import briefing, clients as client_parser, config, contract, diag, kakao, live, llm, memo, rank_tracker, reply, scratchpad, studio, updater
+from . import briefing, clients as client_parser, config, contract, diag, kakao, live, llm, memo, rank_tracker, reply, scratchpad, studio, updater, weekly_check
 from .util import now
 
 PORT_DEFAULT = 3458
@@ -347,6 +347,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/contract/state":
             self._json({"ok": True, **contract.templates_state(),
                         "company": config.get("COMPANY", "(주)본질을 더하다")})
+            return
+        if path == "/api/ui-state":
+            fp = config.DATA / "ui_state.json"
+            state = {}
+            if fp.exists():
+                try:
+                    state = json.loads(fp.read_text(encoding="utf-8"))
+                except Exception:
+                    state = {}
+            self._json({"ok": True, "state": state if isinstance(state, dict) else {}})
+            return
+        if path == "/api/weekly/list":
+            self._json({"ok": True, "items": weekly_check.list_items()})
             return
         self._err("없는 주소입니다.", 404)
 
@@ -854,6 +867,44 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/diag/geo/gemini":
             job = diag.start_geo_probe(body.get("job_id") or "")
             self._json({"ok": True, "job": job["id"]})
+            return
+        if path == "/api/ui-state":
+            config.ensure_dirs()
+            fp = config.DATA / "ui_state.json"
+            cur = {}
+            if fp.exists():
+                try:
+                    cur = json.loads(fp.read_text(encoding="utf-8"))
+                except Exception:
+                    cur = {}
+            if not isinstance(cur, dict):
+                cur = {}
+            patch = body.get("state") if isinstance(body.get("state"), dict) else {}
+            for k, v in patch.items():
+                if v is not None:
+                    cur[k] = v
+            tmp = fp.with_suffix(".tmp")
+            tmp.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(fp)
+            self._json({"ok": True, "state": cur})
+            return
+        if path == "/api/weekly/save":
+            try:
+                item = weekly_check.upsert_item(body)
+                self._json({"ok": True, "item": item})
+            except Exception as e:
+                self._err(str(e))
+            return
+        if path == "/api/weekly/delete":
+            cid = str(body.get("id") or "")
+            self._json({"ok": True, "deleted": weekly_check.delete_item(cid)})
+            return
+        if path == "/api/weekly/recheck":
+            try:
+                job = weekly_check.start_recheck(str(body.get("id") or ""))
+                self._json({"ok": True, "job": job["id"]})
+            except ValueError as e:
+                self._err(str(e))
             return
         if path == "/api/diag/open":
             if body.get("path"):
