@@ -216,8 +216,8 @@
   }
 
   let _uiSyncDone = false;
-  async function syncUiStateInit() {
-    if (_uiSyncDone) return;
+  async function syncUiStateInit(force) {
+    if (_uiSyncDone && !force) return;
     _uiSyncDone = true;
     try {
       const res = await fetch('/api/ui-state');
@@ -246,10 +246,23 @@
       }
 
       const pk = priorityKey();
-      const localPri = JSON.parse(localStorage.getItem(pk) || '[]');
+      let localPri = [];
+      try { localPri = JSON.parse(localStorage.getItem(pk) || '[]') || []; } catch (e) { localPri = []; }
+      // state.memo.path 로드 전/후를 모두 커버하기 위해 모든 bonjil-priority:* 키 중 가장 큰 목록도 확인
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (k.startsWith('bonjil-priority:')) {
+          try {
+            const arr = JSON.parse(localStorage.getItem(k) || '[]') || [];
+            if (Array.isArray(arr) && arr.length > localPri.length) localPri = arr;
+          } catch (e) { }
+        }
+      }
       const srvPri = Array.isArray(srv.priority) ? srv.priority : [];
       if (localPri.length > srvPri.length) {
         patch.priority = localPri;
+        try { localStorage.setItem(pk, JSON.stringify(localPri)); } catch (e) { }
+        changed = true;
       } else if (srvPri.length > localPri.length) {
         localStorage.setItem(pk, JSON.stringify(srvPri));
         changed = true;
@@ -1456,6 +1469,7 @@
 
   initInform();
   syncUiStateInit();
+  setTimeout(() => syncUiStateInit(true), 1200);
   App.register('home', { render, refresh: render, openDrawer, move, openSelected });
 
   // 다른 모듈에서 현재 큐가 필요할 때
