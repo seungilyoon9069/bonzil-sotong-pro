@@ -731,55 +731,85 @@ def start_materials(payload: dict) -> dict:
     return _bg("materials", work)
 
 
+def _stage_materials_folder(items: list) -> Path:
+    """KakaoBatchSender.exe 'send' 모드가 읽을 수 있도록 번호순 임시 폴더를 만든다."""
+    import shutil
+    stage = config.DATA / "send-stage" / f"mat-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
+    stage.mkdir(parents=True, exist_ok=True)
+    for item in items:
+        num = int(item.get("number") or 0)
+        if "text" in item:
+            body = str(item["text"] or "").strip()
+            if body:
+                (stage / f"{num:02d}_text.txt").write_text(body, encoding="utf-8")
+        elif "paths" in item:
+            for i, src_str in enumerate(item["paths"] or [], 1):
+                src = Path(src_str)
+                if not src.is_file():
+                    continue
+                ext = src.suffix or ".jpg"
+                dst = stage / f"{num:02d}_{i:03d}{ext}"
+                try:
+                    os.link(src, dst)
+                except Exception:
+                    shutil.copy2(src, dst)
+    return stage
+
+
 def _send_materials_rooms(exe: Path, items: list, rooms: list[str]) -> dict:
     """고른 방마다 같은 자료를 차례로 보낸다(방 하나가 실패해도 다음 방으로 계속)."""
+    import shutil
     total = len(rooms)
     with JOB_LOCK:
         JOB["rooms"] = [{"name": r, "state": "waiting", "message": ""} for r in rooms]
         JOB["roomTotal"] = total
         JOB["roomIndex"] = 0
     remember_rooms(rooms)
+    stage_dir = _stage_materials_folder(items)
     failed: list[str] = []
     done = 0
-    for idx, room in enumerate(rooms, 1):
-        if CANCEL.is_set():
-            break
-        with JOB_LOCK:
-            JOB["roomIndex"] = idx
-            JOB["room"] = room
-            JOB["rooms"][idx - 1]["state"] = "sending"
-            JOB["message"] = f"{idx}/{total} · '{room}' 으로 보내는 중입니다."
-            JOB["phase"] = "발송 중"
-        _log(f"[{idx}/{total}] '{room}' 으로 {len(items)}개 항목을 보냅니다.")
-        try:
-            result = _run_queue(exe, "lodging", {"items": items, "room": room}, timeout=1800)
-            if not result:
-                raise SendError("방을 찾지 못한 것 같습니다. 카톡에서 방 이름을 확인해 주세요.")
-        except SendError as e:
-            failed.append(room)
-            with JOB_LOCK:
-                JOB["rooms"][idx - 1]["state"] = "error"
-                JOB["rooms"][idx - 1]["message"] = str(e)
-            _log(f"[{idx}/{total}] '{room}' 실패 · {e}")
+    try:
+        for idx, room in enumerate(rooms, 1):
             if CANCEL.is_set():
                 break
-            _sleep_cancel(1.5)
-            continue
-        if (result or {}).get("state") == "stopped":
             with JOB_LOCK:
-                JOB["rooms"][idx - 1]["state"] = "stopped"
-            _log(f"[{idx}/{total}] '{room}' 발송을 중단했습니다.")
-            break
-        done += 1
-        with JOB_LOCK:
-            JOB["rooms"][idx - 1]["state"] = "done"
-            JOB["message"] = f"{idx}/{total} · '{room}' 완료 ✓"
-        _log(f"[{idx}/{total}] '{room}' 완료 ✓")
-        if CANCEL.is_set():
-            break
-        if idx < total:
-            _log(f"다음 방으로 넘어갑니다({idx + 1}/{total}).")
-            _sleep_cancel(2.0)
+                JOB["roomIndex"] = idx
+                JOB["room"] = room
+                JOB["rooms"][idx - 1]["state"] = "sending"
+                JOB["message"] = f"{idx}/{total} · '{room}' 으로 보내는 중입니다."
+                JOB["phase"] = "발송 중"
+            _log(f"[{idx}/{total}] '{room}' 으로 {len(items)}개 항목을 보냅니다.")
+            try:
+                result = _run_queue(exe, "send", {"folder": str(stage_dir), "room": room}, timeout=1800)
+                if not result:
+                    raise SendError("방을 찾지 못한 것 같습니다. 카톡에서 방 이름을 확인해 주세요.")
+            except SendError as e:
+                failed.append(room)
+                with JOB_LOCK:
+                    JOB["rooms"][idx - 1]["state"] = "error"
+                    JOB["rooms"][idx - 1]["message"] = str(e)
+                _log(f"[{idx}/{total}] '{room}' 실패 · {e}")
+                if CANCEL.is_set():
+                    break
+                _sleep_cancel(1.5)
+                continue
+            if (result or {}).get("state") == "stopped":
+                with JOB_LOCK:
+                    JOB["rooms"][idx - 1]["state"] = "stopped"
+                _log(f"[{idx}/{total}] '{room}' 발송을 중단했습니다.")
+                break
+            done += 1
+            with JOB_LOCK:
+                JOB["rooms"][idx - 1]["state"] = "done"
+                JOB["message"] = f"{idx}/{total} · '{room}' 완료 ✓"
+            _log(f"[{idx}/{total}] '{room}' 완료 ✓")
+            if CANCEL.is_set():
+                break
+            if idx < total:
+                _log(f"다음 방으로 넘어갑니다({idx + 1}/{total}).")
+                _sleep_cancel(2.0)
+    finally:
+        shutil.rmtree(stage_dir, ignore_errors=True)
 
     stopped = CANCEL.is_set()
     if stopped:

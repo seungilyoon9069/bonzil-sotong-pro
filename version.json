@@ -1,5 +1,5 @@
 {
- "version": "3.2.75",
- "build": "20261210-1825",
- "notes": "리포트 전체 문구 쉬운 말 개편 — 퍼널·SEO·GEO·noindex·OAI-SearchBot·인용 문장·구조화 데이터 등 어려운 개발자/마케팅 용어를 대표님이 바로 이해하고 고칠 수 있는 쉬운 일상 말로 변경"
+ "version": "3.2.76",
+ "build": "20261211-1039",
+ "notes": "보낼 채팅방 선택 발송 시 KakaoBatchSender.exe가 items 배열만 받는 lodging 모드 대신 room 인자를 지원하는 send 모드로 번호순 임시 폴더를 넘겨 실패하던 오류 수정"
 }
