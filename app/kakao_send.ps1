@@ -158,11 +158,13 @@ public static class KakaoWin32 {
         int h = r.Bottom - r.Top;
         if (w <= 0 || h <= 0) return;
         if (attempt == 0) {
-            LeftClick(r.Left + (w / 2), r.Bottom - 46);
+            LeftClick(r.Left + (w / 2), r.Bottom - 48);
         } else if (attempt == 1) {
-            LeftClick(r.Right - 72, r.Bottom - 36);
+            LeftClick(r.Left + (w / 2), r.Bottom - 68);
+        } else if (attempt == 2) {
+            LeftClick(r.Right - 85, r.Bottom - 48);
         } else {
-            LeftClick(r.Left + (w / 2), r.Bottom - 34);
+            LeftClick(r.Right - 95, r.Bottom - 68);
         }
     }
 
@@ -235,17 +237,17 @@ try {
                     } catch { Start-Sleep -Milliseconds 100 }
                 }
                 if (-not $copied) { throw "클립보드 텍스트 복사 실패 ($num번)" }
-                Start-Sleep -Milliseconds 150
+                Start-Sleep -Milliseconds 250
                 [KakaoWin32]::SendCtrlV()
-                Start-Sleep -Milliseconds 350
+                Start-Sleep -Milliseconds 400
                 [KakaoWin32]::SendEnter()
                 $sentText++
                 Emit-Event @{ state = "sending"; item = $num; sentText = $sentText; sentImages = $sentImages; phase = "문구 발송"; message = "${num}번 문구 발송 (${sentText}건)" }
-                Start-Sleep -Milliseconds 1100
+                Start-Sleep -Milliseconds 1200
             }
         }
         elseif ($null -ne $item.paths) {
-            $paths = @($item.paths | ForEach-Object { [System.IO.Path]::GetFullPath([string]$_) } | Where-Object { Test-Path $_ })
+            $paths = @($item.paths | ForEach-Object { [System.IO.Path]::GetFullPath([string]$_) } | Where-Object { Test-Path -LiteralPath $_ })
             if ($paths.Count -gt 0) {
                 $sc = New-Object System.Collections.Specialized.StringCollection
                 foreach ($p in $paths) { [void]$sc.Add($p) }
@@ -283,7 +285,7 @@ try {
                     [KakaoWin32]::SendEnter()
                     Start-Sleep -Milliseconds 400
 
-                    for ($att = 0; $att -lt 3; $att++) {
+                    for ($att = 0; $att -lt 4; $att++) {
                         if (-not [KakaoWin32]::IsWindowVisible($popupHwnd) -or [KakaoWin32]::GetForegroundWindow() -ne $popupHwnd) {
                             break
                         }
@@ -296,6 +298,10 @@ try {
                         if (-not [KakaoWin32]::IsWindowVisible($popupHwnd)) { break }
                         Start-Sleep -Milliseconds 80
                         $closeWait += 80
+                    }
+                    if ([KakaoWin32]::IsWindowVisible($popupHwnd)) {
+                        Emit-Event @{ state = "error"; message = "${num}번째 사진 전송 팝업이 닫히지 않아 중단했습니다."; sentText = $sentText; sentImages = $sentImages }
+                        exit 1
                     }
                 } else {
                     Start-Sleep -Milliseconds 450
