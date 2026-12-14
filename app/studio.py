@@ -216,9 +216,14 @@ def pick_folder(title: str = "폴더 선택") -> str:
         if IS_WINDOWS:
             script = (
                 "Add-Type -AssemblyName System.Windows.Forms | Out-Null;"
+                "$f = New-Object System.Windows.Forms.Form;"
+                "$f.TopMost = $true; $f.ShowInTaskbar = $false; $f.FormBorderStyle = 'None';"
+                "$f.StartPosition = 'CenterScreen'; $f.Width = 1; $f.Height = 1; $f.Opacity = 0;"
                 "$d = New-Object System.Windows.Forms.FolderBrowserDialog;"
                 f"$d.Description = {_ps_lit(title)};$d.ShowNewFolderButton = $false;"
-                "if($d.ShowDialog() -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}"
+                "$f.Show(); $f.Activate();"
+                "$r = $d.ShowDialog($f); $f.Dispose();"
+                "if($r -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}"
             )
             try:
                 out = _run_ps(script)

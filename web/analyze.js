@@ -202,18 +202,21 @@ function analyze(text){
   if(marker){complete(iso((prefix&&dt)||new Date()),calendarDay);if(!explicit)continue}
   if(prefix&&dt){base=dt;if(!explicit&&!calendarDay&&!calendarCallIsAbsent(outcome)){if(last)previous=last;last=null}}
   const tail=prefix?line.slice(prefix[0].length).trim():line;
+  const weekdayRe=/(?:^|[\s,(\[])([월화수목금토일])(?:요일|(?=\s*(?:오전|오후|아침|점심|저녁|밤|\d{1,2}\s*[:시]|이후|쯤)|에(?:\s|$)))/;
+  const hasWeekday=weekdayRe.test(tail);
   const at=appointmentTime(tail);
   if(at&&/(?:재통|통화|전화|연락|소통)/.test(tail)&&!/(취소|거절|하지|안\s*함|미정|완료|했음|했어요|받음)/.test(tail)){
    const when=callbackAfterStamp(tail+' 소통예정',base);
    if(when?.day){last={day:when.day,time:at,line};continue}
-   if(base&&!/(?:요일|다음\s*주|나중|추후|\d+\s*일|전날|어제)/.test(tail)){
+   if(base&&!hasWeekday&&!/(?:요일|다음\s*주|나중|추후|\d+\s*일|전날|어제)/.test(tail)){
     last={day:iso(plus(base,/모레/.test(tail)?2:/내일/.test(tail)?1:0)),time:at,line};continue}
   }
   const scheduled=(prefix || /월/.test(tail))?callbackAfterStamp(tail,base):null;
   if(scheduled){last={...scheduled,line};continue}
   let body=tail;
-  if(!explicit && (!/(재통|연락|통화|미팅|전화)/.test(body)||!/(내일|모레|요일|다음\s*주|\d+\s*(?:일|시|분\s*뒤)|예정|나중에|추후)/.test(body)))continue;
-  let target=null,tm=body.match(clock),weekday=body.match(/([월화수목금토일])요일/);
+  const weekdayIntent=hasWeekday&&(/(재통|연락|통화|미팅|전화|상담|다시|가능|예정)/.test(body)||/(오전|오후|아침|점심|저녁|\d{1,2}\s*[:시])/.test(body))&&!/(휴무|쉬는|바쁨|불가|안\s*됨|안\s*함|완료|했음|했어요|거절|취소)/.test(body);
+  if(!explicit && !weekdayIntent && (!/(재통|연락|통화|미팅|전화)/.test(body)||!/(내일|모레|요일|다음\s*주|\d+\s*(?:일|시|분\s*뒤)|예정|나중에|추후)/.test(body)))continue;
+  let target=null,tm=body.match(clock),weekday=body.match(weekdayRe);
   if(explicit&&dt)target=dt;
   else if(base){
    if(/다다음\s*주/.test(body))target=null;

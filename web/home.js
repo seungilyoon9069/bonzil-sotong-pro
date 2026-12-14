@@ -79,7 +79,10 @@
       const pri = prioritySet();
       return Object.values(state.clients || {}).filter(c => !c.decision && !c.excluded && !isXVendor(c) && (MC.signal(c) || pri.has(MC.clientKey(c)))).map(c => {
         const sig = MC.signal(c);
-        const r = rows().filter(x => MC.clientKey(x) === MC.clientKey(c)).sort((a, b) => (b.day || '').localeCompare(a.day || ''))[0];
+        const cRows = rows().filter(x => MC.clientKey(x) === MC.clientKey(c));
+        const r = cRows.find(x => dayOf(x) === today && x.kind !== 'announcement')
+          || cRows.find(x => dayOf(x) === today)
+          || cRows.sort((a, b) => (b.day || '').localeCompare(a.day || ''))[0];
         return { key: MC.clientKey(c), row: r || null, client: c, type: 'sig', reason: sig ? sig.reason : '주요업체' };
       }).sort((a, b) => String(b.row ? b.row.day : '').localeCompare(String(a.row ? a.row.day : '')));
     }
