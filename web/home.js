@@ -217,6 +217,7 @@
       }).catch(() => {});
     } catch (e) { }
   }
+  App.syncUiStateToServer = syncUiStateToServer;
 
   let _uiSyncDone = false;
   async function syncUiStateInit(force) {
@@ -280,8 +281,55 @@
         changed = true;
       }
 
+      // x_vendors (✕ 제외 표시 업체 — 모든 파일·서버 영구 보관)
+      const xk = xKey();
+      const allXSet = new Set(Array.isArray(srv.x_vendors) ? srv.x_vendors : []);
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (k.startsWith('bonjil-x-vendors:')) {
+          try {
+            const arr = JSON.parse(localStorage.getItem(k) || '[]') || [];
+            if (Array.isArray(arr)) arr.forEach(x => { if (x) allXSet.add(x); });
+          } catch (e) { }
+        }
+      }
+      const mergedX = [...allXSet];
+      try {
+        localStorage.setItem(xk, JSON.stringify(mergedX));
+        localStorage.setItem('bonjil-x-vendors:global', JSON.stringify(mergedX));
+      } catch (e) { }
+      if (!srv.x_vendors || mergedX.length !== srv.x_vendors.length) {
+        patch.x_vendors = mergedX;
+        changed = true;
+      }
+
+      // done_days (달력 날짜별 확인 완료 — 모든 파일·서버 영구 보관)
+      const ddk = 'bonjil-cal-done-days:' + ((state.memo && state.memo.path) || 'default');
+      const allDoneSet = new Set(Array.isArray(srv.done_days) ? srv.done_days : []);
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (k.startsWith('bonjil-cal-done-days:')) {
+          try {
+            const arr = JSON.parse(localStorage.getItem(k) || '[]') || [];
+            if (Array.isArray(arr)) arr.forEach(d => { if (d) allDoneSet.add(d); });
+          } catch (e) { }
+        }
+      }
+      const mergedDone = [...allDoneSet];
+      try {
+        localStorage.setItem(ddk, JSON.stringify(mergedDone));
+        localStorage.setItem('bonjil-cal-done-days:global', JSON.stringify(mergedDone));
+      } catch (e) { }
+      if (!srv.done_days || mergedDone.length !== srv.done_days.length) {
+        patch.done_days = mergedDone;
+        changed = true;
+      }
+
       if (Object.keys(patch).length > 0) syncUiStateToServer(patch);
-      if (changed) render();
+      if (changed) {
+        render();
+        if (state.pages.calendar && state.pages.calendar.refresh) state.pages.calendar.refresh();
+      }
     } catch (e) { }
   }
 
@@ -763,21 +811,84 @@
 
   function xKey() { return 'bonjil-x-vendors:' + ((state.memo && state.memo.path) || 'default'); }
   function xSet() {
-    try { return new Set(JSON.parse(localStorage.getItem(xKey()) || '[]')); }
-    catch (e) { return new Set(); }
+    const s = new Set();
+    const addArr = arr => { if (Array.isArray(arr)) arr.forEach(k => { if (k) s.add(k); }); };
+    try { addArr(JSON.parse(localStorage.getItem(xKey()) || '[]')); } catch (e) { }
+    try { addArr(JSON.parse(localStorage.getItem('bonjil-x-vendors:global') || '[]')); } catch (e) { }
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      if (k.startsWith('bonjil-x-vendors:')) {
+        try { addArr(JSON.parse(localStorage.getItem(k) || '[]')); } catch (e) { }
+      }
+    }
+    return s;
   }
   function isXVendor(clientOrKey) {
+    if (!clientOrKey) return false;
     const k = typeof clientOrKey === 'string' ? clientOrKey : MC.clientKey(clientOrKey);
-    return k ? xSet().has(k) : false;
+    const set = xSet();
+    if (k && set.has(k)) return true;
+    let name = '';
+    if (typeof clientOrKey === 'object' && clientOrKey.name) {
+      name = String(clientOrKey.name).trim();
+    } else if (typeof clientOrKey === 'string' && clientOrKey.startsWith('[')) {
+      try {
+        const arr = JSON.parse(clientOrKey);
+        if (Array.isArray(arr) && arr[0]) name = String(arr[0]).trim();
+      } catch (e) { }
+    } else if (typeof clientOrKey === 'string') {
+      name = clientOrKey.trim();
+    }
+    if (name) {
+      for (const item of set) {
+        if (item === name) return true;
+        if (typeof item === 'string' && item.startsWith('[')) {
+          try {
+            const arr = JSON.parse(item);
+            if (Array.isArray(arr) && String(arr[0]).trim() === name) return true;
+          } catch (e) { }
+        }
+      }
+    }
+    return false;
   }
   function toggleXVendor(clientOrKey) {
     const k = typeof clientOrKey === 'string' ? clientOrKey : MC.clientKey(clientOrKey);
     if (!k) return false;
     const set = xSet();
-    const adding = !set.has(k);
-    if (adding) set.add(k); else set.delete(k);
-    try { localStorage.setItem(xKey(), JSON.stringify([...set])); } catch (e) { }
-    return adding;
+    const currentlyX = isXVendor(clientOrKey);
+    let name = '';
+    if (typeof clientOrKey === 'object' && clientOrKey.name) {
+      name = String(clientOrKey.name).trim();
+    } else if (typeof k === 'string' && k.startsWith('[')) {
+      try {
+        const arr = JSON.parse(k);
+        if (Array.isArray(arr) && arr[0]) name = String(arr[0]).trim();
+      } catch (e) { }
+    }
+    if (currentlyX) {
+      set.delete(k);
+      if (name) {
+        for (const item of [...set]) {
+          if (item === name) set.delete(item);
+          else if (typeof item === 'string' && item.startsWith('[')) {
+            try {
+              const arr = JSON.parse(item);
+              if (Array.isArray(arr) && String(arr[0]).trim() === name) set.delete(item);
+            } catch (e) { }
+          }
+        }
+      }
+    } else {
+      set.add(k);
+    }
+    const arr = [...set];
+    try {
+      localStorage.setItem(xKey(), JSON.stringify(arr));
+      localStorage.setItem('bonjil-x-vendors:global', JSON.stringify(arr));
+    } catch (e) { }
+    syncUiStateToServer({ x_vendors: arr });
+    return !currentlyX;
   }
   App.xMark = { xSet, isX: isXVendor, toggle: toggleXVendor };
 

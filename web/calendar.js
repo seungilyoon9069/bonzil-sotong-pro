@@ -43,14 +43,28 @@
 
   function doneDaysKey() { return 'bonjil-cal-done-days:' + ((state.memo && state.memo.path) || 'default'); }
   function doneDaysSet() {
-    try { return new Set(JSON.parse(localStorage.getItem(doneDaysKey()) || '[]')); }
-    catch (e) { return new Set(); }
+    const s = new Set();
+    const addArr = arr => { if (Array.isArray(arr)) arr.forEach(d => { if (d) s.add(d); }); };
+    try { addArr(JSON.parse(localStorage.getItem(doneDaysKey()) || '[]')); } catch (e) { }
+    try { addArr(JSON.parse(localStorage.getItem('bonjil-cal-done-days:global') || '[]')); } catch (e) { }
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      if (k.startsWith('bonjil-cal-done-days:')) {
+        try { addArr(JSON.parse(localStorage.getItem(k) || '[]')); } catch (e) { }
+      }
+    }
+    return s;
   }
   function toggleDoneDay(day) {
     const set = doneDaysSet();
     const adding = !set.has(day);
     if (adding) set.add(day); else set.delete(day);
-    try { localStorage.setItem(doneDaysKey(), JSON.stringify([...set])); } catch (e) { }
+    const arr = [...set];
+    try {
+      localStorage.setItem(doneDaysKey(), JSON.stringify(arr));
+      localStorage.setItem('bonjil-cal-done-days:global', JSON.stringify(arr));
+    } catch (e) { }
+    if (App.syncUiStateToServer) App.syncUiStateToServer({ done_days: arr });
     return adding;
   }
 
@@ -71,8 +85,7 @@
       const iso = U.isoToday(d);
       const inMonth = d.getMonth() === view.m - 1;
       const items = dayItems(iso);
-      const xSet = App.xMark ? App.xMark.xSet() : new Set();
-      const isX = r => xSet.has(MC.clientKey(r));
+      const isX = r => App.xMark ? App.xMark.isX(r) : false;
       const annOpen = items.ann.filter(r => !isX(r)).length;
       const callOpen = items.call.filter(r => !isX(r)).length;
       const cbOpen = items.cb.filter(r => !isX(r)).length;
@@ -85,7 +98,7 @@
       const decToday = Object.values(state.clients || {}).filter(c => c.decision && ((c.history || [])[0] || {}).day === iso).length;
       const dayKeys = new Set([...items.ann, ...items.call, ...items.cb].map(r => MC.clientKey(r)).filter(Boolean));
       let xCount = 0;
-      dayKeys.forEach(k => { if (xSet.has(k)) xCount++; });
+      dayKeys.forEach(k => { if (App.xMark && App.xMark.isX(k)) xCount++; });
       const allX = dayKeys.size > 0 && xCount === dayKeys.size;
       const isDoneDay = doneSet.has(iso) || allX;
       const xBadge = isDoneDay
@@ -115,14 +128,13 @@
     $('#dayTitle').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;
     const items = dayItems(day);
     const total = items.ann.length + items.call.length + items.cb.length;
-    const xSet = App.xMark ? App.xMark.xSet() : new Set();
-    const isX = r => xSet.has(MC.clientKey(r));
+    const isX = r => App.xMark ? App.xMark.isX(r) : false;
     const annOpen = items.ann.filter(r => !isX(r)).length, annX = items.ann.length - annOpen;
     const callOpen = items.call.filter(r => !isX(r)).length, callX = items.call.length - callOpen;
     const cbOpen = items.cb.filter(r => !isX(r)).length, cbX = items.cb.length - cbOpen;
     const dayKeys = new Set([...items.ann, ...items.call, ...items.cb].map(r => MC.clientKey(r)).filter(Boolean));
     let xCount = 0;
-    dayKeys.forEach(k => { if (xSet.has(k)) xCount++; });
+    dayKeys.forEach(k => { if (App.xMark && App.xMark.isX(k)) xCount++; });
     $('#daySummary').textContent = `${day} · 발표 ${annOpen}${annX ? `(✕${annX})` : ''} · 전화 ${callOpen}${callX ? `(✕${callX})` : ''} · 재통 ${cbOpen}${cbX ? `(✕${cbX})` : ''}${xCount ? ` · 총 ✕${xCount}` : ''}`;
     const doneBtn = $('#dayDoneBtn');
     if (doneBtn) {
@@ -150,7 +162,7 @@
         const c = clientOf(r);
         const done = !!r.memoDone;
         const key = MC.clientKey(r);
-        const markedX = xSet.has(key);
+        const markedX = App.xMark ? App.xMark.isX(r) : false;
         const idx = ordered.length;
         ordered.push({ key, client: c, row: r });
         return `<div class="day-item${markedX ? ' is-x' : ''}" data-idx="${idx}" data-key="${esc(key)}" data-day="${esc(r.day || '')}">
