@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)]
     [string]$PayloadPath
 )
@@ -189,10 +189,14 @@ public static class KakaoWin32 {
     }
 
     public static IntPtr FindPopupWindow(IntPtr chatHwnd) {
-        IntPtr fg = GetForegroundWindow();
-        if (fg != IntPtr.Zero && fg != chatHwnd) return fg;
         uint chatPid;
         GetWindowThreadProcessId(chatHwnd, out chatPid);
+        IntPtr fg = GetForegroundWindow();
+        if (fg != IntPtr.Zero && fg != chatHwnd) {
+            uint fgPid;
+            GetWindowThreadProcessId(fg, out fgPid);
+            if (fgPid == chatPid) return fg;
+        }
         IntPtr found = IntPtr.Zero;
         EnumWindows((hWnd, lp) => {
             if (hWnd == chatHwnd || !IsWindowVisible(hWnd)) return true;
