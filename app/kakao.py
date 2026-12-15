@@ -727,6 +727,7 @@ def _sleep_cancel(seconds: float) -> None:
 def start_materials(payload: dict) -> dict:
     if busy():
         raise SendError("다른 발송이 끝난 뒤 다시 시도해 주세요.")
+    exe = _exe("KakaoBatchSender.exe")
     root = (payload.get("root") or "").strip()
     texts = payload.get("texts") or load_texts()
     skip = {int(n) for n in (payload.get("skip") or [])}
@@ -767,10 +768,9 @@ def start_materials(payload: dict) -> dict:
         rooms = _room_list(payload)
         _log(f"{len(items)}개 항목을 순서대로 보냅니다." + (f" (건너뜀: {', '.join(missing)})" if missing else ""))
         if not rooms:
-            exe = _exe("KakaoBatchSender.exe")
             _log("2초 안에 보낼 카카오톡 채팅방을 클릭해 주세요.")
             return _run_queue(exe, "lodging", items, timeout=1800)
-        return _send_materials_rooms(None, items, rooms)
+        return _send_materials_rooms(exe, items, rooms)
 
     return _bg("materials", work)
 
@@ -1036,7 +1036,10 @@ def _send_materials_rooms(exe: Path, items: list, rooms: list[str]) -> dict:
         _log(f"[{idx}/{total}] '{room}' 으로 {len(items)}개 항목을 보냅니다.")
         try:
             _bring_room_to_front(room)
-            result = _run_ps_room(room, items, timeout=1800, subjob=True)
+            _sleep_cancel(0.4)
+            if CANCEL.is_set():
+                break
+            result = _run_queue(exe, "lodging", items, timeout=1800, subjob=True)
             if not result:
                 raise SendError("방을 찾지 못한 것 같습니다. 카톡에서 방 이름을 확인해 주세요.")
         except SendError as e:

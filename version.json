@@ -1,5 +1,5 @@
 {
- "version": "3.2.100",
- "build": "20261215-1147",
- "notes": "카톡 순차 발송 PowerShell 스크립트 UTF-8 BOM 추가(한글 인코딩 깨짐 수정) 및 팝업 창 카톡 프로세스 검증 보강"
+ "version": "3.2.101",
+ "build": "20261215-1154",
+ "notes": "채팅방 선택 순차 발송도 검증된 기존 KakaoBatchSender.exe(lodging 모드) 엔진으로 원복(창 포커스 전환만 Python 유지)"
 }
