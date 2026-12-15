@@ -961,17 +961,19 @@ def page_issues(d):
 </div>"""
 
 
-# ---------------------------------------------------------------- 5쪽 문안
-def page_copy(d):
-    c = d["copy"]
-    sets = ""
-    for s in c["sets"]:
-        sets += f"""
+# ---------------------------------------------------------------- 5쪽 문안 (길면 2페이지 자동 분할)
+def _render_copyset(s: dict) -> str:
+    where = f'<div class="where">{rich(s["where"])}</div>' if s.get("where") else ""
+    return f"""
   <div class="copyset">
     <div class="cs-head"><span class="lbl">{esc(s["label"])}</span><h4>{rich(s["title"])}</h4></div>
     <div class="copy">{rich(s["body"])}</div>
-    {f'<div class="where">{rich(s["where"])}</div>' if s["where"] else ''}
+    {where}
   </div>"""
+
+
+def page_copy(d):
+    c = d["copy"]
     call = f'<div class="notebox" style="margin-bottom:3.4mm;">{rich(c["call_guide"])}</div>' if c["call_guide"] else ""
     pre = ""
     if c["precheck"]:
@@ -979,10 +981,37 @@ def page_copy(d):
                '<ul class="plain" style="font-size:8.8pt;color:#4A5462;">' +
                "".join(f"<li>{rich(x)}</li>" for x in c["precheck"]) + "</ul></div>")
     total_len = sum(len(s.get("body") or "") for s in c["sets"])
+    long_sets = [s for s in c["sets"] if len(s.get("body") or "") > 260]
+    short_sets = [s for s in c["sets"] if len(s.get("body") or "") <= 260]
+    if total_len > 450 and long_sets:
+        p1_sets = "".join(_render_copyset(s) for s in short_sets)
+        p2_sets = "".join(_render_copyset(s) for s in long_sets)
+        p1 = f"""
+<div class="page compact-copy">
+  {_runhead(d, 6)}
+  <div class="sechead"><span class="secnum">5</span><h2>복붙 수정 문안 (1/2)</h2></div>
+  <p class="lead" style="margin-bottom:2.6mm;">{rich(c["lead"])}</p>
+  {p1_sets}
+  {call}
+  {pre}
+  <p style="margin-top:2.2mm;font-size:8.2pt;color:#8A94A3;">{rich(c["footnote"])}</p>
+  {_footer(d, 6)}
+</div>"""
+        p2 = f"""
+<div class="page compact-copy">
+  {_runhead(d, 7)}
+  <div class="sechead"><span class="secnum">5</span><h2>복붙 수정 문안 (2/2) · 상세설명</h2></div>
+  <p class="lead" style="margin-bottom:2.6mm;">아래 상세설명 전문을 스마트플레이스 업체소개(상세설명) 칸에 그대로 붙여넣으세요.</p>
+  {p2_sets}
+  {_footer(d, 7)}
+</div>"""
+        return [p1, p2]
+
+    sets = "".join(_render_copyset(s) for s in c["sets"])
     cls = "page compact-copy" if total_len > 500 else "page"
     return f"""
 <div class="{cls}">
-  {_runhead(d, 5)}
+  {_runhead(d, 6)}
   <div class="sechead"><span class="secnum">5</span><h2>복붙 수정 문안</h2></div>
   <p class="lead" style="margin-bottom:2.6mm;">{rich(c["lead"])}</p>
   {sets}
@@ -1220,9 +1249,29 @@ _PAGE_BUILDERS = [page_cover, page_score, page_compare, page_issues, page_geo,
 
 
 def build_pages(d: dict) -> list[str]:
-    # 푸터의 총 쪽수는 쪽 구성을 만드는 곳 한 곳에서 정한다(쪽이 늘어도 어긋나지 않게).
-    d.setdefault("meta", {})["total_pages"] = len(_PAGE_BUILDERS)
-    return [build(d) for build in _PAGE_BUILDERS]
+    # 푸터의 총 쪽수는 실제 생성된 쪽 수에 맞춰 갱신한다(문안이 2쪽이 돼도 어긋나지 않게).
+    raw_pages: list[str] = []
+    for build in _PAGE_BUILDERS:
+        res = build(d)
+        if isinstance(res, list):
+            raw_pages.extend(res)
+        else:
+            raw_pages.append(res)
+    total = len(raw_pages)
+    d.setdefault("meta", {})["total_pages"] = total
+    pages: list[str] = []
+    for idx, html in enumerate(raw_pages, start=1):
+        # 표지(1쪽)는 _footer 없음; 나머지 쪽은 '<span>... / N</span>' 번호를 실제 idx/total로 맞춘다.
+        if idx > 1:
+            html = re.sub(
+                r'(<div class="footer">.*?<span>)\d+\s*/\s*\d+(</span></div>)',
+                lambda m: f"{m.group(1)}{idx} / {total}{m.group(2)}",
+                html,
+                count=1,
+                flags=re.DOTALL,
+            )
+        pages.append(html)
+    return pages
 
 
 def build_document(pages: list[str], title: str) -> str:
