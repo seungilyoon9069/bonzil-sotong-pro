@@ -1576,8 +1576,8 @@
   if (contractDone) contractDone.onclick = async () => {
     const c = currentClient(); if (!c) return;
     if (!App.zz || !App.zz.ledger) return App.toast('계약 원장을 불러오지 못했습니다.', true);
-    const months = Number(prompt(c.name + ' 계약 기간(개월)을 입력하세요: 3 / 6 / 12', '6'));
-    if (![3, 6, 12].includes(months)) return App.toast('3·6·12개월 중에서 골라 주세요.', true);
+    const months = Number(prompt(c.name + ' 계약 기간(개월)을 입력하세요: 1 / 3 / 6 / 12', '6'));
+    if (![1, 3, 6, 12].includes(months)) return App.toast('1·3·6·12개월 중에서 골라 주세요.', true);
     const res = App.zz.ledger.add({ name: c.name, months, day: state.today, id: c.id, manager: c.manager });
     if (res.duplicate) return App.toast('이번 달에 이미 등록된 계약입니다.', true);
     if (!res.ok) return;

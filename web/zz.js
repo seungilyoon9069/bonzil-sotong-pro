@@ -7,7 +7,7 @@
   const App = window.App, $ = App.$, $$ = App.$$, esc = App.util.escapeHtml;
   const state = App.state;
 
-  const WEIGHT = { 3: 0.5, 6: 1, 12: 1.5 };
+  const WEIGHT = { 1: 0.25, 3: 0.5, 6: 1, 12: 1.5 };
   const AMOUNT = 600000;
   const LIMIT = 12;
 
