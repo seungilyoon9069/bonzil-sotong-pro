@@ -158,9 +158,9 @@ def _parse_line_rule(line: str, clients: list[dict], base: date) -> dict | None:
     calendar_day = ""
     work = rest
 
-    if re.search(r"결정\s*업체\s*해제|결정\s*해제", work):
+    if re.search(r"결정\s*업체\s*해제|결정\s*해제|결제\s*(?:완료|받음|됨)|부러짐|부러졌|결정\s*취소", work):
         status = "결정업체 해제"
-        work = re.sub(r"결정\s*업체\s*해제|결정\s*해제", " ", work).strip()
+        work = re.sub(r"결정\s*업체\s*해제|결정\s*해제|결정\s*취소", " ", work).strip()
     elif re.search(r"결정\s*업체|결정확정|계약\s*확정", work):
         status = "결정업체 등록"
         work = re.sub(r"결정\s*업체(?:\s*등록)?|결정확정|계약\s*확정", " ", work).strip()

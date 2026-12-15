@@ -791,6 +791,7 @@
       <div class="qphone">${esc(phone || '번호 없음')}</div>
       <div class="qmemo">${memoHtml}</div>
       <div class="qa">
+        ${c.decision ? '<button type="button" data-act="undecide" title="결정업체 해제">해제</button>' : ''}
         <button type="button" data-act="done" title="소통완료">완료</button>
         <button type="button" data-act="absent" title="부재">부재</button>
         <button type="button" data-act="open" title="상세 열기">열기</button>
@@ -1246,6 +1247,13 @@
   async function quickAct(act, key) {
     const c = state.clients[key]; if (!c) return;
     if (act === 'open') { openDrawer(c, null); return; }
+    if (act === 'undecide') {
+      try {
+        await App.writeLog(c, { status: '결정업체 해제' });
+        App.toast(c.name + ' · 결정업체 해제');
+      } catch (e) { App.toast(e.message, true); }
+      return;
+    }
     try {
       await App.writeLog(c, { status: act === 'done' ? '소통완료' : '부재' });
       App.toast(c.name + ' · ' + (act === 'done' ? '소통완료' : '부재') + ' 저장');
