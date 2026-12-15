@@ -655,15 +655,15 @@ CSS = """
   .notebox { background: #FBFBF9; border: 0.5pt solid #E7E4DC; border-left: 2.2pt solid #B08948; border-radius: 1.4mm; padding: 2.3mm 3.6mm; font-size: 8.3pt; color: #4A4335; line-height: 1.55; }
   .notebox.blue { background: #F7F9FC; border-color: #DCE3EC; border-left-color: #19395E; color: #3D4756; }
 
-  .copyset { margin-bottom: 2.8mm; }
-  .copyset .cs-head { display: flex; align-items: center; gap: 2mm; margin-bottom: 1mm; }
-  .copyset .cs-head .lbl { font-size: 7.2pt; font-weight: 700; color: #2E8A63; background: #EAF4EE; border-radius: 1.2mm; padding: 0.5mm 1.8mm; white-space: nowrap; }
-  .copyset .cs-head h4 { font-size: 9.4pt; font-weight: 700; }
-  .copy { border: 0.6pt dashed #B9C4D2; border-radius: 1.8mm; background: #FAFBFC; padding: 2.6mm 3.6mm; font-size: 8.8pt; line-height: 1.56; color: #232B38; }
-  .where { font-size: 7.8pt; color: #8A94A3; margin-top: 0.9mm; }
-  .compact-copy .copyset { margin-bottom: 2mm; }
-  .compact-copy .copy { padding: 2mm 3.2mm; font-size: 8.1pt; line-height: 1.44; }
-  .compact-copy .notebox, .compact-copy .card { padding: 2.2mm 3.4mm !important; margin-bottom: 2mm !important; font-size: 8pt !important; }
+  .copyset { margin-bottom: 3.4mm; }
+  .copyset .cs-head { display: flex; align-items: center; gap: 2.2mm; margin-bottom: 1.4mm; }
+  .copyset .cs-head .lbl { font-size: 7.8pt; font-weight: 700; color: #19395E; background: #E9EFF7; border-radius: 1.2mm; padding: 0.7mm 2.2mm; white-space: nowrap; }
+  .copyset .cs-head h4 { font-size: 10pt; font-weight: 700; color: #111827; }
+  .copy { border: 0.8pt solid #D3DCE6; border-left: 2.6pt solid #19395E; border-radius: 1.8mm; background: #FFFFFF; padding: 3mm 4mm; font-size: 9.2pt; line-height: 1.62; color: #111827; }
+  .where { font-size: 8pt; color: #5A6577; margin-top: 1.1mm; }
+  .compact-copy .copyset { margin-bottom: 2.6mm; }
+  .compact-copy .copy { padding: 2.5mm 3.6mm; font-size: 8.8pt; line-height: 1.56; }
+  .compact-copy .notebox, .compact-copy .card { padding: 2.4mm 3.6mm !important; margin-bottom: 2.4mm !important; font-size: 8.4pt !important; }
 
   .check { display: flex; gap: 2.8mm; padding: 2.6mm 0; border-bottom: 0.4pt solid #E6EAF0; }
   .check .box { flex: 0 0 4.6mm; width: 4.6mm; height: 4.6mm; border: 0.8pt solid #9AA6B6; border-radius: 1mm; margin-top: 0.5mm; }
@@ -984,8 +984,11 @@ def page_copy(d):
     long_sets = [s for s in c["sets"] if len(s.get("body") or "") > 260]
     short_sets = [s for s in c["sets"] if len(s.get("body") or "") <= 260]
     if total_len > 450 and long_sets:
-        p1_sets = "".join(_render_copyset(s) for s in short_sets)
-        p2_sets = "".join(_render_copyset(s) for s in long_sets)
+        ordered = short_sets + long_sets
+        renumbered = [dict(s, label=f"세트 {i + 1}") for i, s in enumerate(ordered)]
+        n_short = len(short_sets)
+        p1_sets = "".join(_render_copyset(s) for s in renumbered[:n_short])
+        p2_sets = "".join(_render_copyset(s) for s in renumbered[n_short:])
         p1 = f"""
 <div class="page compact-copy">
   {_runhead(d, 6)}
