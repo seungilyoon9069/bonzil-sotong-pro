@@ -1,5 +1,5 @@
 {
- "version": "3.2.101",
- "build": "20261215-1154",
- "notes": "채팅방 선택 순차 발송도 검증된 기존 KakaoBatchSender.exe(lodging 모드) 엔진으로 원복(창 포커스 전환만 Python 유지)"
+ "version": "3.2.102",
+ "build": "20261215-1250",
+ "notes": "숙박업 자료 발송을 KakaoBatchSender.exe send 모드(_stage_materials_folder)로 전환해 lodging 오류 해결"
 }
