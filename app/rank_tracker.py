@@ -181,7 +181,7 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
             items = res.get("items") or []
             rk = naver.rank_of(items, pid)
             if lodging:
-                brk, b_top15 = _br.scroll_booking_rank(kw, target_pid=pid, depth=150)
+                brk, b_top15 = _br.scroll_booking_rank(kw, target_pid=pid, depth=150, target_name=rec.get("name") or "")
                 rec.setdefault("latest_booking_top", {})[kw] = b_top15
             else:
                 brk = _booking_rank(items, pid)
