@@ -832,15 +832,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": ok})
             return
         if path == "/api/rank/check":
-            url = (body.get("place_url") or "").strip()
-            if not url:
-                self._err("네이버 플레이스 주소를 넣어 주세요.")
-                return
-            kws = body.get("keywords")
-            if isinstance(kws, str):
-                kws = [k.strip() for k in kws.replace(",", "\n").splitlines() if k.strip()]
-            job = diag.start_rank_check(url, keywords=kws, re_extract=bool(body.get("re_extract")))
-            self._json({"ok": True, "job": job["id"]})
+            self._err("회사 IP 보호를 위해 네이버 직접 크롤링 조회는 중단했습니다. 애드로그 API 연동 준비 중입니다.", 403)
             return
         if path == "/api/rank/delete":
             ok = rank_tracker.delete_tracked(body.get("pid") or "")
