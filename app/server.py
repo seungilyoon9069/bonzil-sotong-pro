@@ -744,6 +744,7 @@ class Handler(BaseHTTPRequestHandler):
             allowed = {
                 "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "MODEL_GEMINI", "MODEL_CLAUDE", "BRIEF_MODEL",
                 "NAVER_AD_CUSTOMER_ID", "NAVER_AD_API_KEY", "NAVER_AD_SECRET_KEY",
+                "ADLOG_USER_ID", "ADLOG_API_KEY",
                 "COMPANY", "AUTHOR_NAME", "AUTHOR_TITLE", "AUTHOR_PHONE", "REPORT_SUBTITLE",
                 "COMPETITOR_COUNT", "CALL_GOAL", "STUDIO_DIR",
             }
@@ -751,7 +752,7 @@ class Handler(BaseHTTPRequestHandler):
             for k in allowed:
                 if k in body and body[k] is not None:
                     v = str(body[k]).strip()
-                    if k in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "NAVER_AD_API_KEY", "NAVER_AD_SECRET_KEY") and v == "":
+                    if k in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "NAVER_AD_API_KEY", "NAVER_AD_SECRET_KEY", "ADLOG_API_KEY") and v == "":
                         continue
                     changes[k] = v
             if changes:
@@ -832,7 +833,15 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": ok})
             return
         if path == "/api/rank/check":
-            self._err("회사 IP 보호를 위해 네이버 직접 크롤링 조회는 중단했습니다. 애드로그 API 연동 준비 중입니다.", 403)
+            url = (body.get("place_url") or "").strip()
+            if not url:
+                self._err("네이버 플레이스 주소 또는 업체 ID를 넣어 주세요.")
+                return
+            kws = body.get("keywords")
+            if isinstance(kws, str):
+                kws = [k.strip() for k in kws.replace(",", "\n").splitlines() if k.strip()]
+            job = diag.start_rank_check(url, keywords=kws, re_extract=bool(body.get("re_extract")))
+            self._json({"ok": True, "job": job["id"]})
             return
         if path == "/api/rank/delete":
             ok = rank_tracker.delete_tracked(body.get("pid") or "")

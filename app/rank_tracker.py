@@ -11,7 +11,7 @@ import json
 import re
 from pathlib import Path
 
-from . import collector, config, naver, searchad
+from . import adlog, collector, config, naver, searchad
 from .util import is_lodging, now, search_category, to_int
 
 TRACKER_DIR = config.DATA / "rank-tracker"
@@ -132,7 +132,123 @@ def _save_record(rec: dict) -> None:
     fp.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def _extract_pid_safe(place_url: str) -> str:
+    s = (place_url or "").strip()
+    if s.isdigit():
+        return s
+    m = re.search(r"/(?:place|accommodation|restaurant|cafe|hospital|beauty|hairshop|nailshop|bizes/place)/(\d+)", s)
+    if m:
+        return m.group(1)
+    m2 = re.search(r"(\d{6,})", s)
+    if m2:
+        return m2.group(1)
+    resolved = naver.resolve_place(s)
+    return str(resolved["place_id"])
+
+
+def sync_from_adlog(place_url: str, keywords: list[str] | None = None, log=print, re_extract: bool = False) -> dict:
+    """네이버 직접 크롤링 없이 애드로그 공식 OpenAPI(1064)로 순위·리뷰·검색량·N1~N3을 동기화한다."""
+    if not adlog.is_configured():
+        raise adlog.AdlogError("설정에서 애드로그 API Key를 먼저 입력해 주세요. (회사 IP 보호를 위해 애드로그 API만 사용)")
+
+    pid = _extract_pid_safe(place_url)
+    rec = _load_record(pid)
+    rec["pid"] = str(pid)
+    rec["url"] = rec.get("url") or place_url
+    rec["name"] = rec.get("name") or f"업체 {pid}"
+
+    log(f"애드로그 OpenAPI 조회 중 · 업체 ID {pid}")
+    existing_items: list[dict] = []
+    for pg in (1, 2, 3):
+        rows = adlog.get_keyword_list(page=pg, keyword2=pid)
+        if not rows:
+            break
+        existing_items.extend(rows)
+        if len(rows) < 30:
+            break
+
+    by_kw: dict[str, dict] = {}
+    for row in existing_items:
+        kw = re.sub(r"\s+", " ", str(row.get("keyword") or "").strip())
+        if kw:
+            by_kw[kw] = row
+
+    req_kws = [re.sub(r"\s+", " ", k.strip()) for k in (keywords or []) if k and k.strip()]
+    if req_kws:
+        for kw in req_kws:
+            if kw not in by_kw:
+                log(f"애드로그 키워드 등록 · '{kw}'")
+                created = adlog.create_keyword(kw, pid, memo=rec.get("name") or "")
+                by_kw[kw] = {
+                    "api_no": created.get("api_no"),
+                    "keyword": kw,
+                    "keyword2": pid,
+                }
+    elif not by_kw:
+        raise adlog.AdlogError("애드로그에 등록된 키워드가 없습니다. 추적할 키워드를 입력하고 실행해 주세요.")
+
+    api_nos = [it.get("api_no") for it in by_kw.values() if it.get("api_no")]
+    if api_nos:
+        try:
+            log(f"애드로그 재검색 요청 중 ({len(api_nos)}개 키워드)…")
+            adlog.research_keywords(api_nos)
+        except Exception as e:
+            log(f"재검색 요청 건너뜀 ({e})")
+
+    kw_list = list(by_kw.keys())
+    rec["keywords"] = kw_list[:30]
+    volumes = rec.get("volumes") or {}
+    history = rec.get("history") or {}
+
+    for idx, (kw, meta) in enumerate(by_kw.items(), 1):
+        api_no = meta.get("api_no")
+        if not api_no:
+            continue
+        log(f"[{idx}/{len(by_kw)}] '{kw}' 순위 이력 동기화 중…")
+        details = adlog.get_keyword_detail(api_no, page=1)
+        for d in details:
+            rdate = str(d.get("rank_date") or "").strip()
+            if not rdate:
+                continue
+            rank_num = to_int(d.get("rank_num"))
+            day_obj = history.setdefault(rdate, {
+                "date": rdate,
+                "checked_at": now().strftime("%Y-%m-%d %H:%M"),
+                "visitor_reviews": to_int(d.get("visit_review_count")),
+                "blog_reviews": to_int(d.get("blog_review_count")),
+                "photos": 0,
+                "ranks": {},
+            })
+            if to_int(d.get("visit_review_count")):
+                day_obj["visitor_reviews"] = to_int(d.get("visit_review_count"))
+            if to_int(d.get("blog_review_count")):
+                day_obj["blog_reviews"] = to_int(d.get("blog_review_count"))
+            day_obj["ranks"][kw] = {
+                "place_rank": rank_num if rank_num > 0 else None,
+                "booking_rank": None,
+                "place_n1": d.get("place_n1"),
+                "place_n2": d.get("place_n2"),
+                "place_n3": d.get("place_n3"),
+                "source": "adlog",
+            }
+            tot_vol = to_int(d.get("total_month_count"))
+            if tot_vol:
+                volumes[kw] = {
+                    "pc": to_int(d.get("pc_month_count")),
+                    "mobile": to_int(d.get("mo_month_count")),
+                    "total": tot_vol,
+                }
+
+    rec["volumes"] = volumes
+    rec["history"] = history
+    rec["dates"] = sorted(history.keys(), reverse=True)[:180]
+    _save_record(rec)
+    log(f"애드로그 동기화 완료 · {rec['name']} · 키워드 {len(rec['keywords'])}개 · 날짜 {len(rec['dates'])}일")
+    return rec
+
+
 def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_extract: bool = False) -> dict:
+    return sync_from_adlog(place_url, keywords=keywords, log=log, re_extract=re_extract)
     resolved = naver.resolve_place(place_url)
     pid, ptype = resolved["place_id"], resolved["business_type"]
     rec = _load_record(pid)

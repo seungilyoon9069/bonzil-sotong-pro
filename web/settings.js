@@ -77,6 +77,14 @@
       nAd.className = s.has_naver_ad ? 'memo-state ok' : 'memo-state';
       nAd.textContent = s.has_naver_ad ? '연결됨 · 순위 추적 시 월간 검색량 자동 조회' : '미연결 · searchad.naver.com 에서 무료 발급 후 입력';
     }
+    const adl = $('#setAdlogState');
+    if (adl) {
+      adl.className = s.has_adlog ? 'memo-state ok' : 'memo-state';
+      adl.textContent = s.has_adlog ? `연결됨 (${s.adlog_user_id || 'bonzilplus1'}) · 애드로그 공식 API로 순위 추적` : '미연결 · adlog.kr 마이페이지 > API 연동에서 키 발급 후 입력';
+    }
+    if ($('#setAdlogId') && !$('#setAdlogId').value) {
+      $('#setAdlogId').value = s.adlog_user_id || 'bonzilplus1';
+    }
   }
 
   function renderStudio(st) {
@@ -176,6 +184,22 @@
       state.health = Object.assign({}, state.health, { settings: d.settings });
       renderKeyState();
       App.toast('네이버 검색광고 API 키를 저장했습니다.');
+    } catch (e) { App.toast(e.message, true); }
+  };
+
+  if ($('#setAdlogSave')) $('#setAdlogSave').onclick = async () => {
+    const uid = ($('#setAdlogId').value || '').trim();
+    const key = ($('#setAdlogKey').value || '').trim();
+    const body = {};
+    if (uid) body.ADLOG_USER_ID = uid;
+    if (key) body.ADLOG_API_KEY = key;
+    if (!Object.keys(body).length) return App.toast('입력된 애드로그 정보가 없습니다.', true);
+    try {
+      const d = await App.api('/api/settings', { method: 'POST', body });
+      state.health = Object.assign({}, state.health, { settings: d.settings });
+      $('#setAdlogKey').value = '';
+      renderKeyState();
+      App.toast('애드로그 OpenAPI 설정을 저장했습니다.');
     } catch (e) { App.toast(e.message, true); }
   };
   $('#setKeyImport').onclick = async () => {
