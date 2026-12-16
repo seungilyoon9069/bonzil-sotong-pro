@@ -228,6 +228,8 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
             try:
                 res = naver.search_places(kw, depth=300, target_pid=pid)
                 items = res.get("items") or []
+                if len(items) == 0:
+                    raise RuntimeError("네이버 검색 결과 0건(일시 접속 제한 가능)")
                 rk = naver.rank_of(items, pid)
                 if lodging:
                     brk, b_top15 = _br.scroll_booking_rank(kw, target_pid=pid, depth=150, target_name=rec.get("name") or "", ext_page=_pw_page)
@@ -245,7 +247,7 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
                 day_ranks[kw] = {"rank": rk, "booking_rank": brk, "total": len(items)}
             except Exception as e:
                 log(f"  -> '{kw}' 일시 오류({e})")
-                if kw in prev_ranks and prev_ranks[kw].get("rank") is not None:
+                if kw in prev_ranks and (prev_ranks[kw].get("rank") is not None or prev_ranks[kw].get("booking_rank") is not None):
                     day_ranks[kw] = prev_ranks[kw]
                 else:
                     day_ranks[kw] = {"rank": None, "booking_rank": None, "total": 0, "error": str(e)}
