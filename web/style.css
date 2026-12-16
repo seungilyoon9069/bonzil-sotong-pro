@@ -79,9 +79,8 @@ h1,h2,h3,h4,p{margin:0}
 .brand-name{font-size:15.5px;font-weight:700;letter-spacing:-.4px;color:var(--ink)}
 .brand-name b{font-weight:700;color:var(--gold);letter-spacing:.3px}
 .brand-sub{font-size:10.5px;color:var(--muted);letter-spacing:.1px}
-.nav{display:flex;align-items:center;gap:3px;flex:1;overflow-x:auto;scrollbar-width:none}
-.nav::-webkit-scrollbar{display:none}
-.nav button{position:relative;padding:8px 13px;border-radius:9px;color:var(--muted);font-size:13.5px;font-weight:500;white-space:nowrap;transition:.15s}
+.nav{display:flex;align-items:center;gap:3px;flex:1;flex-wrap:wrap;row-gap:4px}
+.nav button{position:relative;padding:6px 10px;border-radius:9px;color:var(--muted);font-size:12.5px;font-weight:500;white-space:nowrap;transition:.15s}
 .nav button:hover{color:var(--ink);background:rgba(28,25,23,.05)}
 .nav button.on{color:#fff;background:var(--navy);font-weight:600;box-shadow:0 6px 14px -10px rgba(28,25,23,.65)}
 .top-right{display:flex;align-items:center;gap:7px;flex:none}
