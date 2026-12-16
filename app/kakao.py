@@ -552,6 +552,24 @@ def remember_rooms(names: list) -> list[dict]:
     return []
 
 
+def _kakao_pids() -> set[int]:
+    """실행 중인 KakaoTalk.exe PID 목록을 구한다(OpenProcess 권한 불필요)."""
+    pids: set[int] = set()
+    try:
+        out = subprocess.check_output(
+            ["tasklist", "/FI", "IMAGENAME eq KakaoTalk.exe", "/FO", "CSV", "/NH"],
+            text=True, encoding="utf-8", errors="replace", timeout=4,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        for line in out.splitlines():
+            parts = [p.strip().strip('"') for p in line.split('","')]
+            if len(parts) >= 2 and parts[1].isdigit():
+                pids.add(int(parts[1]))
+    except Exception:
+        pass
+    return pids
+
+
 def _window_rooms() -> list[str]:
     """열려 있는 PC 카톡 채팅방 창 제목을 읽는다(윈도우 전용, 실패하면 빈 목록)."""
     if os.name != "nt":
@@ -563,6 +581,11 @@ def _window_rooms() -> list[str]:
         return []
     titles: list[str] = []
     seen: set[str] = set()
+    kakao_pids = _kakao_pids()
+    skip_titles = {
+        "카카오톡", "kakaotalk", "카카오톡 로그인", "kakaotalk login",
+        "잠금모드", "알림", "사진", "동영상", "파일", "음성메시지",
+    }
     try:
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -580,12 +603,10 @@ def _window_rooms() -> list[str]:
         u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
         u32.IsWindowVisible.argtypes = [wintypes.HWND]
 
-        def _proc_name(hwnd) -> str:
-            pid = wintypes.DWORD()
-            u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            if not pid.value:
+        def _proc_name(hwnd, pid_val: int) -> str:
+            if not pid_val:
                 return ""
-            handle = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+            handle = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid_val)
             if not handle:
                 return ""
             try:
@@ -614,13 +635,22 @@ def _window_rooms() -> list[str]:
                 title = buf.value.strip()
                 if not title or title.lower() in seen:
                     return True
-                if title in ("카카오톡", "KakaoTalk"):
+                if title.lower() in skip_titles:
                     return True
                 cls = _class_name(hwnd)
                 if "shadow" in cls:
                     return True
-                proc = _proc_name(hwnd)
-                if proc != "kakaotalk.exe" and "kakao" not in cls:
+                pid = wintypes.DWORD()
+                u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                is_kakao = bool(pid.value and pid.value in kakao_pids)
+                if not is_kakao:
+                    proc = _proc_name(hwnd, pid.value)
+                    is_kakao = (
+                        proc == "kakaotalk.exe"
+                        or "kakao" in cls
+                        or cls.startswith("eva_window")
+                    )
+                if not is_kakao:
                     return True
                 seen.add(title.lower())
                 titles.append(title)
