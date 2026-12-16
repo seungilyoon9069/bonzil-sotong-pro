@@ -337,10 +337,10 @@
         if (allDates.length >= 2) {
           chips.push(renderSummaryChip(`직전(${allDates[1].slice(5)}) 대비`, summarizeDelta(kws, latestHist, hist[allDates[1]])));
         }
-        if (weekRefDate) {
+        if (weekRefDate && weekRefDate !== allDates[1]) {
           chips.push(renderSummaryChip(`주간(${weekRefDate.slice(5)}) 대비`, summarizeDelta(kws, latestHist, hist[weekRefDate])));
         }
-        if (monthRefDate) {
+        if (monthRefDate && monthRefDate !== allDates[1] && monthRefDate !== weekRefDate) {
           chips.push(renderSummaryChip(`월간(${monthRefDate.slice(5)}) 대비`, summarizeDelta(kws, latestHist, hist[monthRefDate])));
         }
         if (!chips.filter(Boolean).length && allDates.length === 1) {
@@ -524,7 +524,8 @@
     }));
     const spacePairBtn = $('#rkAddSpacePairs');
     if (spacePairBtn) spacePairBtn.addEventListener('click', () => {
-      const raw = ($('#rkKeywords').value || '').trim() || ((currentRec && currentRec.keywords) || []).join(', ');
+      const kwInput = $('#rkKeywords');
+      const raw = ((kwInput && kwInput.value) || '').trim() || ((currentRec && currentRec.keywords) || []).join(', ');
       if (!raw) return App.toast('먼저 키워드를 입력하거나 조회해 주세요.', true);
       const list = raw.split(',').map(s => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
       const set = new Set(list);
@@ -540,14 +541,23 @@
             const idx = spaced.indexOf(tk);
             if (idx > 0 && spaced[idx - 1] !== ' ') {
               spaced = spaced.slice(0, idx) + ' ' + spaced.slice(idx);
-              break;
             }
           }
           if (spaced !== kw && !set.has(spaced)) { set.add(spaced); added++; }
         }
       }
-      $('#rkKeywords').value = Array.from(set).slice(0, 28).join(', ');
-      App.toast(added ? `띄어쓰기·붙여쓰기 짝 ${added}개 추가됨 — '오늘 순위 다시 조회'를 눌러 주세요.` : '이미 짝 키워드가 모두 들어 있습니다.');
+      if (kwInput) {
+        kwInput.value = Array.from(set).slice(0, 28).join(', ');
+        kwInput.focus();
+      }
+      if (added > 0) {
+        App.toast(`띄어쓰기·붙여쓰기 짝 ${added}개 추가됨 — 바로 순위 조회를 시작합니다.`);
+        if (currentRec && !($('#rkRun') && $('#rkRun').disabled)) {
+          runCheck(currentRec.url || ($('#rkUrl') && $('#rkUrl').value) || '', kwInput ? kwInput.value : '', false);
+        }
+      } else {
+        App.toast('이미 현재 키워드들의 띄어쓰기·붙여쓰기 짝이 모두 들어가 있습니다.');
+      }
     });
     const capBtn = $('#rkCapToggle');
     if (capBtn) capBtn.addEventListener('click', () => {

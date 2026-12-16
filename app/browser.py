@@ -1250,7 +1250,7 @@ def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150) -> tupl
                 except Exception:
                     continue
             if not br:
-                return None
+                return None, []
             try:
                 ctx = br.new_context(user_agent=MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
                 ctx.add_init_script(INIT_SCRIPT)
@@ -1279,7 +1279,7 @@ def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150) -> tupl
                 }""")
 
                 if step == "none":
-                    return None
+                    return None, []
 
                 if step == "expanded":
                     page.wait_for_timeout(900)
@@ -1307,23 +1307,34 @@ def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150) -> tupl
                         page.wait_for_timeout(200)
                     page.wait_for_timeout(1200)
 
-                _merge(page.evaluate(_JS_DOM_ITEMS))
+                def _collect_all_frames():
+                    for fr in page.frames:
+                        try:
+                            _merge(fr.evaluate(_JS_DOM_ITEMS))
+                        except Exception:
+                            pass
+
+                _collect_all_frames()
 
                 last_cnt = len(collected)
                 stale = 0
-                for _ in range(8):
+                for _ in range(16):
                     if str(target_pid) in seen or len(collected) >= depth:
                         break
-                    page.evaluate("""() => {
-                        const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
-                        if (sc) sc.scrollTop = sc.scrollHeight;
-                        window.scrollTo(0, document.body.scrollHeight);
-                    }""")
+                    for fr in page.frames:
+                        try:
+                            fr.evaluate("""() => {
+                                const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
+                                if (sc) sc.scrollTop = sc.scrollHeight;
+                                window.scrollTo(0, document.body.scrollHeight);
+                            }""")
+                        except Exception:
+                            pass
                     page.wait_for_timeout(550)
-                    _merge(page.evaluate(_JS_DOM_ITEMS))
+                    _collect_all_frames()
                     if len(collected) == last_cnt:
                         stale += 1
-                        if stale >= 2:
+                        if stale >= 3:
                             break
                     else:
                         stale = 0
