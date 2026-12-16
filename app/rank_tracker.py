@@ -194,7 +194,7 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
     _pw_page = None
     if lodging:
         try:
-            ok_pw, _ = _br._playwright_ok()
+            ok_pw, why_pw = _br._playwright_ok()
             if ok_pw:
                 from playwright.sync_api import sync_playwright
                 _pw_cm = sync_playwright().start()
@@ -211,8 +211,16 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
                     _pw_ctx = _pw_br.new_context(user_agent=_br.MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
                     _pw_ctx.add_init_script(_br.INIT_SCRIPT)
                     _pw_page = _pw_ctx.new_page()
-        except Exception:
+                else:
+                    log("안내: 실시간 예약 브라우저 실행 실패(Edge/Chrome 확인 필요)")
+            else:
+                log(f"안내: 실시간 예약 조회 비활성 ({why_pw})")
+        except Exception as e:
+            log(f"안내: 실시간 예약 브라우저 준비 실패 ({e})")
             _pw_page = None
+
+    prev_hist = (rec.get("history") or {}).get(today) or {}
+    prev_ranks = prev_hist.get("ranks") or {}
 
     try:
         for idx_kw, kw in enumerate(rec["keywords"]):
@@ -223,7 +231,8 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
                 rk = naver.rank_of(items, pid)
                 if lodging:
                     brk, b_top15 = _br.scroll_booking_rank(kw, target_pid=pid, depth=150, target_name=rec.get("name") or "", ext_page=_pw_page)
-                    rec.setdefault("latest_booking_top", {})[kw] = b_top15
+                    if b_top15:
+                        rec.setdefault("latest_booking_top", {})[kw] = b_top15
                 else:
                     brk = _booking_rank(items, pid)
                 top15 = []
@@ -231,12 +240,17 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
                     s = naver.summarize_item(it)
                     s["rank"] = idx
                     top15.append(s)
-                latest_top[kw] = top15
+                if top15:
+                    latest_top[kw] = top15
                 day_ranks[kw] = {"rank": rk, "booking_rank": brk, "total": len(items)}
             except Exception as e:
-                day_ranks[kw] = {"rank": None, "booking_rank": None, "total": 0, "error": str(e)}
+                log(f"  -> '{kw}' 일시 오류({e})")
+                if kw in prev_ranks and prev_ranks[kw].get("rank") is not None:
+                    day_ranks[kw] = prev_ranks[kw]
+                else:
+                    day_ranks[kw] = {"rank": None, "booking_rank": None, "total": 0, "error": str(e)}
             if idx_kw < len(rec["keywords"]) - 1:
-                time.sleep(0.6)
+                time.sleep(1.0)
     finally:
         try:
             if _pw_br:
@@ -249,7 +263,6 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
         except Exception:
             pass
 
-    prev_hist = (rec.get("history") or {}).get(today) or {}
     rec["latest_top"] = latest_top
     rec["history"][today] = {
         "date": today,

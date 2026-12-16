@@ -25,8 +25,9 @@ class FetchError(Exception):
 
 
 def fetch(url: str, *, ua: str = MOBILE_UA, timeout: float = 20.0,
-          referer: str = "", max_bytes: int = 4_000_000) -> tuple[str, bytes]:
-    """(최종 URL, 본문 바이트). 리다이렉트는 자동으로 따라간다."""
+          referer: str = "", max_bytes: int = 4_000_000, retries: int = 2) -> tuple[str, bytes]:
+    """(최종 URL, 본문 바이트). 리다이렉트는 자동으로 따라간다. 429/503 시 잠시 쉬고 재시도한다."""
+    import time as _time
     headers = {
         "User-Agent": ua,
         "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
@@ -36,19 +37,30 @@ def fetch(url: str, *, ua: str = MOBILE_UA, timeout: float = 20.0,
     }
     if referer:
         headers["Referer"] = referer
-    req = urllib.request.Request(url, headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            raw = r.read(max_bytes + 1)
-            enc = (r.headers.get("Content-Encoding") or "").lower()
-            final = r.geturl()
-            status = r.status
-    except urllib.error.HTTPError as e:
-        raise FetchError(f"HTTP {e.code} · {url}") from e
-    except urllib.error.URLError as e:
-        raise FetchError(f"접속 실패 · {getattr(e, 'reason', e)}") from e
-    except Exception as e:
-        raise FetchError(f"{type(e).__name__} · {e} · {url}") from e
+
+    last_err: FetchError | None = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read(max_bytes + 1)
+                enc = (r.headers.get("Content-Encoding") or "").lower()
+                final = r.geturl()
+                status = r.status
+                last_err = None
+                break
+        except urllib.error.HTTPError as e:
+            last_err = FetchError(f"HTTP {e.code} · {url}")
+            if e.code in (429, 503) and attempt < retries:
+                _time.sleep(2.5 * (attempt + 1))
+                continue
+            raise last_err from e
+        except urllib.error.URLError as e:
+            raise FetchError(f"접속 실패 · {getattr(e, 'reason', e)}") from e
+        except Exception as e:
+            raise FetchError(f"{type(e).__name__} · {e} · {url}") from e
+    if last_err is not None:
+        raise last_err
     if enc == "gzip":
         try:
             raw = gzip.decompress(raw)

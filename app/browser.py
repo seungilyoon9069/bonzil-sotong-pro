@@ -1258,34 +1258,44 @@ def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150, target_
 
     def _run_on_page(page):
         page.goto(search_url, wait_until="domcontentloaded", timeout=15000)
-        page.wait_for_timeout(1000)
-
-        res_nav = page.evaluate("""() => {
-            const hs = Array.from(document.querySelectorAll('h2, h3'));
-            const h = hs.find(x => (x.textContent || '').includes('실시간 예약'));
-            if (!h) return { step: 'none' };
-            const sec = h.closest('.place_section, section') || h.parentElement;
-            if (sec) {
-                const aList = Array.from(sec.querySelectorAll('a[href]')).find(a => {
+        res_nav = None
+        for _ in range(10):
+            page.wait_for_timeout(450)
+            res_nav = page.evaluate("""() => {
+                // 1) 페이지 내 실시간예약 accommodation/list 직행 링크 우선 탐색
+                const direct = Array.from(document.querySelectorAll('a[href]')).find(a => {
                     const hf = a.getAttribute('href') || '';
-                    return hf.includes('place.naver.com/accommodation/list') || hf.includes('place.naver.com/place/list');
+                    return hf.includes('place.naver.com/accommodation/list') && (hf.includes('npay=true') || hf.includes('booking') || (a.textContent || '').includes('더보기'));
                 });
-                if (aList) return { step: 'url', url: aList.getAttribute('href') };
-            }
-            let root = h.parentElement;
-            for (let i = 0; i < 12 && root; i++) {
-                const els = Array.from(root.querySelectorAll('button, a'));
-                const exp = els.find(b => (b.textContent || '').trim() === '펼쳐서 더보기');
-                if (exp) { exp.click(); return { step: 'expanded' }; }
-                const more = els.find(b => {
-                    const t = (b.textContent || '').trim();
-                    return t.endsWith('더보기') && t !== '펼쳐서 더보기';
-                });
-                if (more) { more.click(); return { step: 'more' }; }
-                root = root.parentElement;
-            }
-            return { step: 'sec_only' };
-        }""")
+                if (direct) return { step: 'url', url: direct.getAttribute('href') };
+
+                const hs = Array.from(document.querySelectorAll('h2, h3, strong'));
+                const h = hs.find(x => (x.textContent || '').includes('실시간 예약'));
+                if (!h) return { step: 'none' };
+                const sec = h.closest('.place_section, section') || h.parentElement;
+                if (sec) {
+                    const aList = Array.from(sec.querySelectorAll('a[href]')).find(a => {
+                        const hf = a.getAttribute('href') || '';
+                        return hf.includes('place.naver.com/accommodation/list') || hf.includes('place.naver.com/place/list');
+                    });
+                    if (aList) return { step: 'url', url: aList.getAttribute('href') };
+                }
+                let root = h.parentElement;
+                for (let i = 0; i < 12 && root; i++) {
+                    const els = Array.from(root.querySelectorAll('button, a'));
+                    const exp = els.find(b => (b.textContent || '').trim() === '펼쳐서 더보기');
+                    if (exp) { exp.click(); return { step: 'expanded' }; }
+                    const more = els.find(b => {
+                        const t = (b.textContent || '').trim();
+                        return t.endsWith('더보기') && t !== '펼쳐서 더보기';
+                    });
+                    if (more) { more.click(); return { step: 'more' }; }
+                    root = root.parentElement;
+                }
+                return { step: 'sec_only' };
+            }""")
+            if res_nav and res_nav.get("step") != "none":
+                break
 
         step = (res_nav or {}).get("step") or "none"
         if step == "none":
