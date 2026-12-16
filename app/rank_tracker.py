@@ -189,7 +189,7 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> d
         "photos": to_int(place.get("photo_total")),
         "ranks": day_ranks,
     }
-    rec["dates"] = sorted(rec["history"].keys(), reverse=True)[:30]
+    rec["dates"] = sorted(rec["history"].keys(), reverse=True)[:180]
     _save_record(rec)
     log(f"저장 완료 · {rec['name']} · 키워드 {len(rec['keywords'])}개")
     return rec
