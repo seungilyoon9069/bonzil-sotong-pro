@@ -841,6 +841,7 @@ def _send_one_room_items(exe: Path, items: list, room: str, *, room_idx: int = 0
                     _log(f"{prefix}{ev['message']}")
         PROC.wait(timeout=15)
         code = PROC.returncode
+        err_text = (PROC.stderr.read() or "").strip() if PROC.stderr else ""
     finally:
         PROC = None
         for p in (inp, stop):
@@ -853,7 +854,8 @@ def _send_one_room_items(exe: Path, items: list, room: str, *, room_idx: int = 0
     if latest.get("state") == "stopped" or CANCEL.is_set():
         return {"state": "stopped", "sentText": latest.get("sentText", 0), "sentImages": latest.get("sentImages", 0)}
     if code != 0 and latest.get("state") != "done":
-        raise SendError(latest.get("message") or "카톡 채팅방을 찾지 못했거나 발송에 실패했습니다.")
+        detail = latest.get("message") or (err_text.splitlines()[-1][:160] if err_text else "")
+        raise SendError(detail or "카톡 채팅방을 찾지 못했거나 발송에 실패했습니다.")
     return {
         "state": "done",
         "message": f"{prefix}{latest.get('message') or '전송 완료'}",

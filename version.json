@@ -1,5 +1,5 @@
 {
- "version": "3.2.108",
- "build": "20261216-1054",
- "notes": "외부 exe 없이 클립보드+Ctrl+V+Enter만 쓰는 새 카톡 발송기(kakao_direct.ps1) 적용 및 방 클릭 즉시 발송"
+ "version": "3.2.109",
+ "build": "20261216-1058",
+ "notes": "kakao_direct.ps1 PowerShell [ref] 문법 오류 수정 및 stderr 진단 표시"
 }

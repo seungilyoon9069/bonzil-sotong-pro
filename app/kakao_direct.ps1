@@ -128,7 +128,8 @@ function Focus-RoomInput([IntPtr]$hWnd) {
         Start-Sleep -Milliseconds 180
     }
     $fg = [WinKakao]::GetForegroundWindow()
-    $fgTid = [WinKakao]::GetWindowThreadProcessId($fg, [ref]([uint32]0))
+    $dummyPid = [uint32]0
+    $fgTid = [WinKakao]::GetWindowThreadProcessId($fg, [ref]$dummyPid)
     $curTid = [WinKakao]::GetCurrentThreadId()
     $attached = $false
     if ($fgTid -ne 0 -and $fgTid -ne $curTid) {
@@ -202,7 +203,7 @@ for ($i = 0; $i -lt $total; $i++) {
     $num = [int]$it.number
     Focus-RoomInput $targetHwnd
 
-    if ($it.text) {
+    if ($it.PSObject.Properties["text"] -and $it.text) {
         $txt = [string]$it.text
         [System.Windows.Forms.Clipboard]::SetText($txt)
         Start-Sleep -Milliseconds 90
@@ -212,7 +213,7 @@ for ($i = 0; $i -lt $total; $i++) {
         $sentText++
         Emit-Json @{ state = "sending"; item = $num; sentText = $sentText; sentImages = $sentImages; message = "$($i+1)/$total · ${num}번 문구 전송" }
         Start-Sleep -Milliseconds 450
-    } elseif ($it.paths) {
+    } elseif ($it.PSObject.Properties["paths"] -and $it.paths) {
         $col = New-Object System.Collections.Specialized.StringCollection
         $cnt = 0
         foreach ($p in $it.paths) {
