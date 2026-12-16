@@ -1191,3 +1191,151 @@ def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300, target_pid
     except Exception:
         return collected
     return collected[:depth]
+
+
+def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150) -> int | None:
+    """네이버 모바일 검색의 '펜션 실시간 예약' 섹션 기준 실제 실시간예약 순위를 구한다(광고 제외)."""
+    import urllib.parse
+
+    if not target_pid:
+        return None
+    ok, _ = _playwright_ok()
+    if not ok:
+        return None
+    q = urllib.parse.quote(keyword)
+    search_url = f"https://m.search.naver.com/search.naver?query={q}"
+
+    collected: list[str] = []
+    seen: set[str] = set()
+
+    def _is_ad(obj: dict) -> bool:
+        return bool(obj.get("isAd") or obj.get("adInfo") or obj.get("adId") or obj.get("advertisement"))
+
+    def _absorb(obj):
+        if isinstance(obj, dict):
+            if obj.get("id") and obj.get("name") and (
+                "visitorReviewsTotal" in obj or "visitorReviewCount" in obj
+                or "bookingBusinessId" in obj or "npay" in obj or "price" in obj
+                or "category" in obj
+            ):
+                if not _is_ad(obj):
+                    pid = str(obj["id"])
+                    if pid not in seen:
+                        seen.add(pid)
+                        collected.append(pid)
+            for v in obj.values():
+                if isinstance(v, (dict, list)):
+                    _absorb(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                if isinstance(v, (dict, list)):
+                    _absorb(v)
+
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            br = None
+            for ch in ("msedge", "chrome", None):
+                try:
+                    kw = {"headless": True, "args": LAUNCH_ARGS}
+                    if ch:
+                        kw["channel"] = ch
+                    br = p.chromium.launch(**kw)
+                    break
+                except Exception:
+                    continue
+            if not br:
+                return None
+            try:
+                ctx = br.new_context(user_agent=MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
+                ctx.add_init_script(INIT_SCRIPT)
+                page = ctx.new_page()
+
+                def on_resp(resp):
+                    if "graphql" in resp.url:
+                        try:
+                            _absorb(resp.json())
+                        except Exception:
+                            pass
+
+                page.goto(search_url, wait_until="domcontentloaded", timeout=15000)
+                page.wait_for_timeout(900)
+
+                # 실시간 예약 섹션이 있는지 확인하고 '펼쳐서 더보기' -> '... 더보기' 클릭으로 전용 리스트 이동
+                has_booking_sec = page.evaluate("""() => {
+                    const hs = Array.from(document.querySelectorAll('h2, h3'));
+                    return hs.some(h => (h.textContent || '').includes('실시간 예약'));
+                }""")
+                if not has_booking_sec:
+                    return None
+
+                # '펼쳐서 더보기'가 있으면 먼저 누른다
+                clicked_expand = page.evaluate("""() => {
+                    const btns = Array.from(document.querySelectorAll('button'));
+                    const b = btns.find(x => (x.textContent || '').trim() === '펼쳐서 더보기');
+                    if (b) { b.click(); return true; }
+                    return false;
+                }""")
+                if clicked_expand:
+                    page.wait_for_timeout(900)
+
+                # 이제 GraphQL 수집을 켜고 '... 더보기' 버튼(실시간 예약 더보기) 클릭
+                page.on("response", on_resp)
+                clicked_more = page.evaluate("""() => {
+                    const btns = Array.from(document.querySelectorAll('button'));
+                    const b = btns.find(x => {
+                        const t = (x.textContent || '').trim();
+                        return t.endsWith('더보기') && t !== '펼쳐서 더보기';
+                    });
+                    if (b) { b.click(); return true; }
+                    return false;
+                }""")
+
+                if clicked_more:
+                    for _ in range(25):
+                        if "place.naver.com" in page.url and collected:
+                            break
+                        page.wait_for_timeout(200)
+                else:
+                    # 더보기가 없으면 직접 숙박 실시간예약 리스트 URL로 이동
+                    fallback_url = f"https://m.place.naver.com/accommodation/list?query={q}&npay=true&pay=true&entry=pbl&businessCategory=pension"
+                    page.goto(fallback_url, wait_until="domcontentloaded", timeout=15000)
+                    for _ in range(20):
+                        if collected:
+                            break
+                        page.wait_for_timeout(200)
+
+                try:
+                    ap = page.evaluate("() => window.__APOLLO_STATE__ || null")
+                    if ap:
+                        _absorb(ap)
+                except Exception:
+                    pass
+
+                last_cnt = len(collected)
+                stale = 0
+                for _ in range(7):
+                    if str(target_pid) in seen or len(collected) >= depth:
+                        break
+                    page.evaluate("""() => {
+                        const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
+                        if (sc) sc.scrollTop = sc.scrollHeight;
+                        window.scrollTo(0, document.body.scrollHeight);
+                    }""")
+                    page.wait_for_timeout(450)
+                    if len(collected) == last_cnt:
+                        stale += 1
+                        if stale >= 2:
+                            break
+                    else:
+                        stale = 0
+                        last_cnt = len(collected)
+            finally:
+                br.close()
+    except Exception:
+        pass
+
+    if str(target_pid) in seen:
+        return collected.index(str(target_pid)) + 1
+    return None
+

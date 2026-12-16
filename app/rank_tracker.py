@@ -172,13 +172,18 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
         rec["volumes"] = {**(rec.get("volumes") or {}), **vols}
 
     import time
+    from . import browser as _br
+    lodging = is_lodging(place)
     for idx_kw, kw in enumerate(rec["keywords"]):
         log(f"순위 조회 ({idx_kw + 1}/{len(rec['keywords'])}): {kw}")
         try:
             res = naver.search_places(kw, depth=300, target_pid=pid)
             items = res.get("items") or []
             rk = naver.rank_of(items, pid)
-            brk = _booking_rank(items, pid)
+            if lodging:
+                brk = _br.scroll_booking_rank(kw, target_pid=pid, depth=150)
+            else:
+                brk = _booking_rank(items, pid)
             top15 = []
             for idx, it in enumerate(items[:15], 1):
                 s = naver.summarize_item(it)
