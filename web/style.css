@@ -68,8 +68,8 @@ h1,h2,h3,h4,p{margin:0}
 .card-head h3{font-size:15.5px;font-weight:700;letter-spacing:-.2px}
 
 /* ── 상단 바 (에디토리얼 글래스) */
-.topbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:22px;
-  height:62px;padding:0 26px;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+.topbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:18px;
+  min-height:62px;height:auto;padding:8px 26px;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-bottom:1px solid var(--line);box-shadow:0 4px 20px -18px rgba(28,25,23,.25)}
 .brand{display:flex;align-items:center;gap:11px;color:var(--ink);cursor:pointer;flex:none}
 .brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;
