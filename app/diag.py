@@ -333,11 +333,11 @@ def start_compare(before_path: str, after_path: str) -> dict:
     return job
 
 
-def start_rank_check(place_url: str, keywords: list[str] | None = None) -> dict:
+def start_rank_check(place_url: str, keywords: list[str] | None = None, re_extract: bool = False) -> dict:
     job = new_job("rank")
 
     def work():
-        rec = rank_tracker.run_check(place_url, keywords=keywords, log=lambda m: job_log(job, m))
+        rec = rank_tracker.run_check(place_url, keywords=keywords, log=lambda m: job_log(job, m), re_extract=re_extract)
         job_done(job, rec)
     run_bg(job, work)
     return job

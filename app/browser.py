@@ -1130,7 +1130,7 @@ def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300, target_pid
             br = None
             for ch in ("msedge", "chrome", None):
                 try:
-                    kw = {"headless": True}
+                    kw = {"headless": True, "args": LAUNCH_ARGS}
                     if ch:
                         kw["channel"] = ch
                     br = p.chromium.launch(**kw)
@@ -1141,6 +1141,7 @@ def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300, target_pid
                 return []
             try:
                 ctx = br.new_context(user_agent=MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
+                ctx.add_init_script(INIT_SCRIPT)
                 page = ctx.new_page()
 
                 def on_resp(resp):
@@ -1153,12 +1154,11 @@ def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300, target_pid
                 page.on("response", on_resp)
                 page.goto(url, wait_until="domcontentloaded", timeout=15000)
                 # 목록은 화면이 그려진 뒤 GraphQL로 따로 받아온다.
-                # 첫 데이터가 도착하는 순간을 기다린다(최대 2.3초). 예전에는 0.7초만 기다려
-                # 데이터가 오기 전에 포기하고 빈 목록을 돌려주는 일이 있었다.
-                for _ in range(15):
+                # 첫 데이터가 도착하는 순간을 기다린다(최대 4초).
+                for _ in range(25):
                     if collected:
                         break
-                    page.wait_for_timeout(150)
+                    page.wait_for_timeout(160)
                 try:
                     ap = page.evaluate("() => window.__APOLLO_STATE__ || null")
                     if ap:

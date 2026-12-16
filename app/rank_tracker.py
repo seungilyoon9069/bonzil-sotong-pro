@@ -77,30 +77,35 @@ def extract_keywords(place: dict, ugc_titles: list[str] | None = None) -> list[s
     if name:
         kws.append(name)
 
-    # 1) 핵심 지역 + 특징 조합 (붙여쓰기 + 띄어쓰기 구분 함께 추출)
-    for reg in regions[:3]:
-        for feat in feats[:4]:
+    # 1) 핵심 지역 + 업종 / 숙소 (가장 기본이므로 컷에 잘리지 않게 최우선 배치)
+    suffixes = (search_cat, "숙소", f"{search_cat}추천") if lodging else (search_cat, f"{search_cat}추천")
+    for reg in regions[:2]:
+        for suffix in suffixes:
+            for cand in (f"{reg}{suffix}", f"{reg} {suffix}"):
+                if cand not in kws:
+                    kws.append(cand)
+
+    # 2) 핵심 지역 + 특징 조합 (업종 포함 + 업종 생략 형태 모두 추출: 예 강화도독채펜션, 강화도독채)
+    for reg in regions[:2]:
+        for feat in feats[:3]:
             tight = f"{reg}{feat}{search_cat}" if lodging else f"{reg}{feat}"
             spaced = f"{reg} {feat}{search_cat}" if lodging else f"{reg} {feat}"
             for cand in (tight, spaced):
                 if cand not in kws:
                     kws.append(cand)
-        if lodging and feats:
-            for cand in (f"{reg}{feats[0]}", f"{reg} {feats[0]}"):
+            if lodging:
+                for cand in (f"{reg}{feat}", f"{reg} {feat}"):
+                    if cand not in kws:
+                        kws.append(cand)
+
+    # 3) 확장 지역 + 핵심 특징
+    for reg in regions[2:3]:
+        for feat in feats[:2]:
+            for cand in (f"{reg}{feat}{search_cat}", f"{reg} {feat}{search_cat}"):
                 if cand not in kws:
                     kws.append(cand)
 
-    # 2) 지역 + 업종 / 추천 (붙여쓰기 + 띄어쓰기 구분 함께 추출)
-    suffixes = (search_cat, f"{search_cat}추천", "숙소") if lodging else (search_cat, f"{search_cat}추천")
-    for reg in regions[:3]:
-        for suffix in suffixes:
-            tight = f"{reg}{suffix}"
-            spaced = f"{reg} {suffix}"
-            for cand in (tight, spaced):
-                if cand not in kws:
-                    kws.append(cand)
-
-    return kws[:26]
+    return kws[:30]
 
 
 def _booking_rank(items: list[dict], pid: str) -> int | None:
@@ -127,7 +132,7 @@ def _save_record(rec: dict) -> None:
     fp.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> dict:
+def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_extract: bool = False) -> dict:
     resolved = naver.resolve_place(place_url)
     pid, ptype = resolved["place_id"], resolved["business_type"]
     log(f"플레이스 정보 확인 중 ({pid})")
@@ -143,7 +148,7 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> d
 
     kw_list = [re.sub(r"\s+", " ", k.strip()) for k in (keywords or []) if k and k.strip()]
     if not kw_list:
-        if rec.get("keywords"):
+        if rec.get("keywords") and not re_extract:
             kw_list = [re.sub(r"\s+", " ", k.strip()) for k in rec["keywords"] if k and k.strip()]
         else:
             log("블로그 후기 제목에서 노출 키워드 단서 수집 중")
@@ -156,7 +161,7 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> d
         if k not in seen:
             seen.add(k)
             uniq_kws.append(k)
-    rec["keywords"] = uniq_kws[:28]
+    rec["keywords"] = uniq_kws[:30]
 
     today = now().strftime("%Y-%m-%d")
     day_ranks: dict[str, dict] = {}

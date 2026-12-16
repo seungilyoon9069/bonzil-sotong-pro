@@ -439,7 +439,7 @@
       `</div>`;
   }
 
-  async function runCheck(placeUrl, kwsText) {
+  async function runCheck(placeUrl, kwsText, reExtract = false) {
     const url = (placeUrl || '').trim();
     if (!url) return App.toast('네이버 플레이스 주소를 넣어 주세요.', true);
     const btn = $('#rkRun');
@@ -447,7 +447,7 @@
     if (btn) btn.disabled = true;
     if (msg) msg.textContent = '조회 중… (키워드 수에 따라 10~30초)';
     try {
-      const { job } = await api('/api/rank/check', { method: 'POST', body: { place_url: url, keywords: kwsText || '' } });
+      const { job } = await api('/api/rank/check', { method: 'POST', body: { place_url: url, keywords: reExtract ? '' : (kwsText || ''), re_extract: !!reExtract } });
       if (timer) clearInterval(timer);
       timer = setInterval(async () => {
         try {
@@ -501,7 +501,13 @@
     const reBtn = $('#rkRefresh');
     if (reBtn) reBtn.addEventListener('click', () => {
       if (!currentRec) return;
-      runCheck(currentRec.url || $('#rkUrl').value, $('#rkKeywords').value);
+      runCheck(currentRec.url || $('#rkUrl').value, $('#rkKeywords').value, false);
+    });
+    const reExtBtn = $('#rkReExtract');
+    if (reExtBtn) reExtBtn.addEventListener('click', () => {
+      if (!currentRec) return;
+      $('#rkKeywords').value = '';
+      runCheck(currentRec.url || $('#rkUrl').value, '', true);
     });
     $$('#rkModes [data-mode]').forEach(b => b.addEventListener('click', () => {
       viewMode = b.dataset.mode;

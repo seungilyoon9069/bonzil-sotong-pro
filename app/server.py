@@ -828,7 +828,7 @@ class Handler(BaseHTTPRequestHandler):
             kws = body.get("keywords")
             if isinstance(kws, str):
                 kws = [k.strip() for k in kws.replace(",", "\n").splitlines() if k.strip()]
-            job = diag.start_rank_check(url, keywords=kws)
+            job = diag.start_rank_check(url, keywords=kws, re_extract=bool(body.get("re_extract")))
             self._json({"ok": True, "job": job["id"]})
             return
         if path == "/api/rank/delete":
