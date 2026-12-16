@@ -407,17 +407,80 @@
     } catch (e) { App.toast(e.message, true); }
   };
 
+  function openRoomPickerModal(detected, allItems) {
+    return new Promise(resolve => {
+      const old = document.getElementById('roomPickerModal');
+      if (old) old.remove();
+      const wrap = document.createElement('div');
+      wrap.id = 'roomPickerModal';
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+      const list = (detected && detected.length) ? detected : (allItems || []).map(r => r.name);
+      const fromLive = !!(detected && detected.length);
+      wrap.innerHTML = `<div style="background:#f3f4f6;color:#111827;border-radius:14px;max-width:440px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.35);border:1px solid #d1d5db;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <b style="font-size:16px;">보낼 카카오톡 채팅방 선택</b>
+          <button type="button" data-act="close" style="border:none;background:transparent;font-size:20px;cursor:pointer;color:#6b7280;">×</button>
+        </div>
+        <div style="font-size:13px;color:#4b5563;margin-bottom:12px;">${
+          fromLive
+            ? `현재 PC 카톡에 열려 있는 방 ${list.length}개입니다. 보낼 업체를 눌러 주세요.`
+            : (list.length ? '열린 카톡방을 찾지 못해 저장된 목록을 보여 드립니다.' : '현재 열려 있는 카톡방을 찾지 못했습니다. PC 카톡에서 보낼 방을 먼저 열어 주세요.')
+        }</div>
+        <div style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:14px;" id="rpmList">
+          ${list.map(name => `<button type="button" data-pick-room="${esc(name)}" style="text-align:left;padding:10px 12px;border-radius:8px;border:1px solid #d1d5db;background:#fff;color:#111827;font-size:14px;font-weight:600;cursor:pointer;display:flex;justify-content:space-between;align-items:center;">
+            <span>${esc(name)}</span><span style="font-size:12px;color:#2563eb;">이 방으로 보내기 →</span>
+          </button>`).join('')}
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+          <button type="button" data-act="refresh" class="ghost" style="padding:8px 12px;border-radius:8px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">다시 찾기</button>
+          <button type="button" data-act="direct" class="ghost" style="padding:8px 12px;border-radius:8px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">2초 안에 직접 클릭</button>
+          <button type="button" data-act="close" class="ghost" style="padding:8px 12px;border-radius:8px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">취소</button>
+        </div>
+      </div>`;
+      document.body.appendChild(wrap);
+      const finish = val => { wrap.remove(); resolve(val); };
+      wrap.querySelectorAll('[data-pick-room]').forEach(btn => {
+        btn.onclick = () => finish({ mode: 'rooms', rooms: [btn.dataset.pickRoom] });
+      });
+      wrap.querySelectorAll('[data-act="close"]').forEach(b => b.onclick = () => finish(null));
+      wrap.querySelector('[data-act="direct"]').onclick = () => finish({ mode: 'direct', rooms: [] });
+      wrap.querySelector('[data-act="refresh"]').onclick = async () => {
+        try {
+          const d = await App.api('/api/send/rooms/detect', { method: 'POST', body: {} });
+          sd.rooms = { items: d.items || [], windows: d.windows };
+          renderRooms();
+          wrap.remove();
+          resolve(await openRoomPickerModal(d.detected || [], d.items || []));
+        } catch (e) { App.toast(e.message, true); }
+      };
+    });
+  }
+
   $('#matStart').onclick = async () => {
     const texts = readTexts();
     if (!sd.materials || !sd.materials.root) return App.toast('사진 폴더를 먼저 연결하세요.', true);
     const typed = $('#matRoom').value.trim();
-    const rooms = sd.picked.length ? sd.picked.slice() : (typed ? [typed] : []);
-    const ask = rooms.length > 1
-      ? `${rooms.length}개 방에 같은 자료를 차례로 보냅니다.\n${rooms.map((r, i) => `${i + 1}) ${r}`).join('\n')}\n\n발송 중에는 카톡 창을 건드리지 마세요.`
-      : rooms.length === 1
-        ? `'${rooms[0]}' 방으로 보낼까요?\n발송 중에는 카톡 창을 건드리지 마세요.`
-        : '보낼 방을 고르지 않았습니다.\n시작하면 2초 안에 카톡에서 방을 직접 클릭해야 합니다.\n계속할까요?';
-    if (!confirm(ask)) return;
+    let rooms = sd.picked.length ? sd.picked.slice() : (typed ? [typed] : []);
+    if (!rooms.length) {
+      let detected = [];
+      let allItems = (sd.rooms && sd.rooms.items) || [];
+      try {
+        const det = await App.api('/api/send/rooms/detect', { method: 'POST', body: {} });
+        sd.rooms = { items: det.items || [], windows: det.windows };
+        renderRooms();
+        detected = det.detected || [];
+        allItems = det.items || [];
+      } catch (e) {}
+      const choice = await openRoomPickerModal(detected, allItems);
+      if (!choice) return;
+      if (choice.mode === 'rooms') rooms = choice.rooms;
+    }
+    if (rooms.length) {
+      const ask = rooms.length > 1
+        ? `${rooms.length}개 방에 같은 자료를 차례로 보냅니다.\n${rooms.map((r, i) => `${i + 1}) ${r}`).join('\n')}\n\n발송 중에는 카톡 창을 건드리지 마세요.`
+        : `'${rooms[0]}' 방으로 보낼까요?\n발송 중에는 카톡 창을 건드리지 마세요.`;
+      if (!confirm(ask)) return;
+    }
     sd.roomStates = {};
     rooms.forEach(r => { sd.roomStates[r] = 'waiting'; });
     sd.roomSig = '';
