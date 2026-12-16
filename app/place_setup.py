@@ -157,45 +157,20 @@ def collect_sources(target: str, diag_work_dir: str = "", log=print) -> dict:
     region_hint = " ".join(addr.split()[:2]) if addr else ""
     q_base = f"{name} {region_hint}".strip()
 
-    log("2/4 · 네이버 리뷰·새소식·카카오맵 정보 수집 중…")
+    log("2/4 · 안전 모드: 저장된 진단 데이터 및 카카오 공식 API 정보 확인 중…")
     news = facts.get("news") or []
     ugc = facts.get("ugc_titles") or []
     kakao = facts.get("kakao") or {}
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
-        f_news = ex.submit(naver.fetch_news, pid, ptype, 8) if not news else None
-        f_ugc = ex.submit(naver.fetch_ugc_titles, pid, ptype, 15) if not ugc else None
-        f_kakao = ex.submit(maps.kakao_search, name, addr) if not kakao else None
-        f_ota = ex.submit(_web_snippets, f'"{name}" 야놀자 OR 여기어때 OR 펜션 입실 퇴실 바베큐 추가요금')
-        f_google = ex.submit(_google_snippets, f'{q_base} 펜션 주차 객실 시설')
-
-        if f_news:
-            try:
-                news = f_news.result() or []
-            except Exception:
-                news = []
-        if f_ugc:
-            try:
-                ugc = f_ugc.result() or []
-            except Exception:
-                ugc = []
-        if f_kakao:
-            try:
-                kakao = f_kakao.result() or {}
-            except Exception:
-                kakao = {}
-        ota_text = f_ota.result() or ""
-        google_text = f_google.result() or ""
-
-    log("3/4 · 공식 홈페이지·플랫폼 상세 텍스트 정리 중…")
-    homepage_url = (place.get("homepage") or kakao.get("homepage") or "").strip()
-    homepage_text = ""
-    if homepage_url and homepage_url.startswith("http"):
+    if not kakao and name:
         try:
-            hp_html, _ = net.fetch_text(homepage_url, timeout=10.0)
-            homepage_text = re.sub(r"\s+", " ", net.strip_html(hp_html)).strip()[:1600]
+            kakao = maps.kakao_search(name, addr) or {}
         except Exception:
-            homepage_text = ""
+            kakao = {}
+
+    ota_text = ""
+    google_text = ""
+    homepage_text = ""
+    log("3/4 · 외부 크롤링 없이 진단 데이터·추가 입력 자료만 정리 완료")
 
     log(f"4/4 · 정보 수집 완료 ({round(time.time() - t0, 1)}초)")
     return {
