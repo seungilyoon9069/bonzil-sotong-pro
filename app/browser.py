@@ -1193,43 +1193,48 @@ def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300, target_pid
     return collected[:depth]
 
 
-def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150) -> int | None:
-    """네이버 모바일 검색의 '펜션 실시간 예약' 섹션 기준 실제 실시간예약 순위를 구한다(광고 제외)."""
+def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150) -> tuple[int | None, list[dict]]:
+    """네이버 모바일 검색의 '펜션 실시간 예약' 섹션 기준 실제 실시간예약 순위와 상위 15곳을 구한다(광고 제외)."""
     import urllib.parse
 
     if not target_pid:
-        return None
+        return None, []
     ok, _ = _playwright_ok()
     if not ok:
-        return None
+        return None, []
     q = urllib.parse.quote(keyword)
     search_url = f"https://m.search.naver.com/search.naver?query={q}"
 
-    collected: list[str] = []
+    _JS_DOM_ITEMS = """() => {
+        const out = [];
+        const lis = Array.from(document.querySelectorAll('li'));
+        for (const li of lis) {
+            const btns = Array.from(li.querySelectorAll('button'));
+            const hasSave = btns.some(b => (b.textContent || '').trim() === '저장');
+            if (!hasSave) continue;
+            const hasAd = btns.some(b => (b.textContent || '').trim() === '광고');
+            if (hasAd) continue;
+            const m = li.innerHTML.match(/\\/(?:accommodation|place)\\/(\\d+)/);
+            if (!m || !m[1]) continue;
+            const img = li.querySelector('img[alt]');
+            let name = img ? (img.getAttribute('alt') || '').trim() : '';
+            if (!name && btns[0]) {
+                name = (btns[0].textContent || '').replace(/네이버페이|예약|톡톡|쿠폰/g, '').trim();
+            }
+            out.push({ id: m[1], name: name || m[1], hasBooking: true });
+        }
+        return out;
+    }"""
+
+    collected: list[dict] = []
     seen: set[str] = set()
 
-    def _is_ad(obj: dict) -> bool:
-        return bool(obj.get("isAd") or obj.get("adInfo") or obj.get("adId") or obj.get("advertisement"))
-
-    def _absorb(obj):
-        if isinstance(obj, dict):
-            if obj.get("id") and obj.get("name") and (
-                "visitorReviewsTotal" in obj or "visitorReviewCount" in obj
-                or "bookingBusinessId" in obj or "npay" in obj or "price" in obj
-                or "category" in obj
-            ):
-                if not _is_ad(obj):
-                    pid = str(obj["id"])
-                    if pid not in seen:
-                        seen.add(pid)
-                        collected.append(pid)
-            for v in obj.values():
-                if isinstance(v, (dict, list)):
-                    _absorb(v)
-        elif isinstance(obj, list):
-            for v in obj:
-                if isinstance(v, (dict, list)):
-                    _absorb(v)
+    def _merge(items: list[dict]):
+        for it in (items or []):
+            ps = str(it.get("id") or "")
+            if ps and ps not in seen:
+                seen.add(ps)
+                collected.append(it)
 
     try:
         from playwright.sync_api import sync_playwright
@@ -1251,70 +1256,62 @@ def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150) -> int 
                 ctx.add_init_script(INIT_SCRIPT)
                 page = ctx.new_page()
 
-                def on_resp(resp):
-                    if "graphql" in resp.url:
-                        try:
-                            _absorb(resp.json())
-                        except Exception:
-                            pass
-
                 page.goto(search_url, wait_until="domcontentloaded", timeout=15000)
-                page.wait_for_timeout(900)
+                page.wait_for_timeout(1000)
 
-                # 실시간 예약 섹션이 있는지 확인하고 '펼쳐서 더보기' -> '... 더보기' 클릭으로 전용 리스트 이동
-                has_booking_sec = page.evaluate("""() => {
+                step = page.evaluate("""() => {
                     const hs = Array.from(document.querySelectorAll('h2, h3'));
-                    return hs.some(h => (h.textContent || '').includes('실시간 예약'));
+                    const h = hs.find(x => (x.textContent || '').includes('실시간 예약'));
+                    if (!h) return 'none';
+                    let root = h.parentElement;
+                    for (let i = 0; i < 6 && root; i++) {
+                        const btns = Array.from(root.querySelectorAll('button'));
+                        const exp = btns.find(b => (b.textContent || '').trim() === '펼쳐서 더보기');
+                        if (exp) { exp.click(); return 'expanded'; }
+                        const more = btns.find(b => {
+                            const t = (b.textContent || '').trim();
+                            return t.endsWith('더보기') && t !== '펼쳐서 더보기';
+                        });
+                        if (more) { more.click(); return 'more'; }
+                        root = root.parentElement;
+                    }
+                    return 'sec_only';
                 }""")
-                if not has_booking_sec:
+
+                if step == "none":
                     return None
 
-                # '펼쳐서 더보기'가 있으면 먼저 누른다
-                clicked_expand = page.evaluate("""() => {
-                    const btns = Array.from(document.querySelectorAll('button'));
-                    const b = btns.find(x => (x.textContent || '').trim() === '펼쳐서 더보기');
-                    if (b) { b.click(); return true; }
-                    return false;
-                }""")
-                if clicked_expand:
+                if step == "expanded":
                     page.wait_for_timeout(900)
+                    step = page.evaluate("""() => {
+                        const hs = Array.from(document.querySelectorAll('h2, h3'));
+                        const h = hs.find(x => (x.textContent || '').includes('실시간 예약'));
+                        if (!h) return 'sec_only';
+                        let root = h.parentElement;
+                        for (let i = 0; i < 6 && root; i++) {
+                            const btns = Array.from(root.querySelectorAll('button'));
+                            const more = btns.find(b => {
+                                const t = (b.textContent || '').trim();
+                                return t.endsWith('더보기') && t !== '펼쳐서 더보기';
+                            });
+                            if (more) { more.click(); return 'more'; }
+                            root = root.parentElement;
+                        }
+                        return 'sec_only';
+                    }""")
 
-                # 이제 GraphQL 수집을 켜고 '... 더보기' 버튼(실시간 예약 더보기) 클릭
-                page.on("response", on_resp)
-                clicked_more = page.evaluate("""() => {
-                    const btns = Array.from(document.querySelectorAll('button'));
-                    const b = btns.find(x => {
-                        const t = (x.textContent || '').trim();
-                        return t.endsWith('더보기') && t !== '펼쳐서 더보기';
-                    });
-                    if (b) { b.click(); return true; }
-                    return false;
-                }""")
-
-                if clicked_more:
-                    for _ in range(25):
-                        if "place.naver.com" in page.url and collected:
+                if step == "more":
+                    for _ in range(30):
+                        if "place.naver.com" in page.url:
                             break
                         page.wait_for_timeout(200)
-                else:
-                    # 더보기가 없으면 직접 숙박 실시간예약 리스트 URL로 이동
-                    fallback_url = f"https://m.place.naver.com/accommodation/list?query={q}&npay=true&pay=true&entry=pbl&businessCategory=pension"
-                    page.goto(fallback_url, wait_until="domcontentloaded", timeout=15000)
-                    for _ in range(20):
-                        if collected:
-                            break
-                        page.wait_for_timeout(200)
+                    page.wait_for_timeout(1200)
 
-                try:
-                    ap = page.evaluate("() => window.__APOLLO_STATE__ || null")
-                    if ap:
-                        _absorb(ap)
-                except Exception:
-                    pass
+                _merge(page.evaluate(_JS_DOM_ITEMS))
 
                 last_cnt = len(collected)
                 stale = 0
-                for _ in range(7):
+                for _ in range(8):
                     if str(target_pid) in seen or len(collected) >= depth:
                         break
                     page.evaluate("""() => {
@@ -1322,7 +1319,8 @@ def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150) -> int 
                         if (sc) sc.scrollTop = sc.scrollHeight;
                         window.scrollTo(0, document.body.scrollHeight);
                     }""")
-                    page.wait_for_timeout(450)
+                    page.wait_for_timeout(550)
+                    _merge(page.evaluate(_JS_DOM_ITEMS))
                     if len(collected) == last_cnt:
                         stale += 1
                         if stale >= 2:
@@ -1335,7 +1333,14 @@ def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150) -> int 
     except Exception:
         pass
 
-    if str(target_pid) in seen:
-        return collected.index(str(target_pid)) + 1
-    return None
+    rk = None
+    for idx, it in enumerate(collected, 1):
+        if str(it.get("id")) == str(target_pid):
+            rk = idx
+            break
+    top15 = [
+        {"rank": i, "id": str(it.get("id") or ""), "name": it.get("name") or "", "hasBooking": True}
+        for i, it in enumerate(collected[:15], 1)
+    ]
+    return rk, top15
 

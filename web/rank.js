@@ -421,12 +421,15 @@
   function showTop(kw) {
     const box = $('#rkTopBox');
     if (!box || !currentRec) return;
-    const list = (currentRec.latest_top || {})[kw] || [];
+    const isBk = mode === 'booking';
+    const bkList = (currentRec.latest_booking_top || {})[kw] || [];
+    const list = (isBk && bkList.length) ? bkList : ((currentRec.latest_top || {})[kw] || []);
     if (!list.length) {
       box.innerHTML = `<div class="muted">'${esc(kw)}' 상위 업체 데이터가 없습니다.</div>`;
       return;
     }
-    box.innerHTML = `<div class="rk-top-head"><b>'${esc(kw)}' 상위 ${list.length}곳</b><span class="muted">방문자 리뷰 · 블로그 리뷰 · 실시간예약</span></div>` +
+    const label = (isBk && bkList.length) ? '실시간예약 상위' : '플레이스 상위';
+    box.innerHTML = `<div class="rk-top-head"><b>'${esc(kw)}' ${label} ${list.length}곳</b><span class="muted">${isBk ? '실시간 예약 검색 기준(광고 제외)' : '방문자 리뷰 · 블로그 리뷰 · 실시간예약'}</span></div>` +
       `<div class="rk-top-list">` +
       list.map(it => {
         const isMe = String(it.id) === String(currentRec.pid);
