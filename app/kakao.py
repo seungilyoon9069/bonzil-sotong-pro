@@ -548,23 +548,8 @@ def save_rooms(names: list) -> list[dict]:
 
 
 def remember_rooms(names: list) -> list[dict]:
-    """방금 보낸 방을 목록에 남긴다(다음에 또 고를 수 있게)."""
-    rooms = load_rooms()
-    index = {r["name"].lower(): r for r in rooms}
-    now = datetime.now().isoformat(timespec="seconds")
-    for raw in (names or []):
-        name = str(raw or "").strip()
-        if not name:
-            continue
-        hit = index.get(name.lower())
-        if hit:
-            hit["sentAt"] = now
-            hit["count"] = int(hit.get("count") or 0) + 1
-        else:
-            item = {"name": name, "added": now, "sentAt": now, "count": 1}
-            rooms.append(item)
-            index[name.lower()] = item
-    return _write_rooms(rooms)
+    """실시간 열린 방 기준을 유지하기 위해 과거 방을 누적 저장하지 않는다."""
+    return []
 
 
 def _window_rooms() -> list[str]:
@@ -650,25 +635,14 @@ def _window_rooms() -> list[str]:
 
 
 def rooms_state() -> dict:
-    return {"items": load_rooms(), "windows": os.name == "nt"}
+    return {"items": [{"name": n, "added": "", "sentAt": "", "count": 0} for n in _window_rooms()], "windows": os.name == "nt"}
 
 
 def detect_rooms() -> dict:
-    """PC 카톡에 열려 있는 방을 읽어 목록에 더한다."""
+    """PC 카톡에 현재 실제로 열려 있는 방만 읽어 돌려준다(닫은 방은 목록에서 뺀다)."""
     found = _window_rooms()
-    rooms = load_rooms()
-    known = {r["name"].lower() for r in rooms}
-    now = datetime.now().isoformat(timespec="seconds")
-    added = 0
-    for name in found:
-        if name.lower() in known:
-            continue
-        rooms.append({"name": name, "added": now, "sentAt": "", "count": 0})
-        known.add(name.lower())
-        added += 1
-    if added:
-        rooms = _write_rooms(rooms)
-    return {"items": rooms, "detected": found, "added": added, "windows": os.name == "nt"}
+    items = [{"name": name, "added": "", "sentAt": "", "count": 0} for name in found]
+    return {"items": items, "detected": found, "added": len(found), "windows": os.name == "nt"}
 
 
 def _room_list(payload: dict) -> list[str]:
