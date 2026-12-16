@@ -1198,15 +1198,16 @@ def _norm_place_name(s: str) -> str:
     return re.sub(r"[\s·\-_()\[\]]+", "", (s or "").strip()).lower()
 
 
-def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150, target_name: str = "") -> tuple[int | None, list[dict]]:
+def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150, target_name: str = "", ext_page=None) -> tuple[int | None, list[dict]]:
     """네이버 모바일 검색의 '펜션 실시간 예약' 섹션 기준 실제 실시간예약 순위와 상위 15곳을 구한다(광고 제외)."""
     import urllib.parse
 
     if not target_pid and not target_name:
         return None, []
-    ok, _ = _playwright_ok()
-    if not ok:
-        return None, []
+    if ext_page is None:
+        ok, _ = _playwright_ok()
+        if not ok:
+            return None, []
     q = urllib.parse.quote(keyword)
     search_url = f"https://m.search.naver.com/search.naver?query={q}"
 
@@ -1255,124 +1256,129 @@ def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150, target_
                     return True
         return False
 
-    try:
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as p:
-            br = None
-            for ch in ("msedge", "chrome", None):
-                try:
-                    kw = {"headless": True, "args": LAUNCH_ARGS}
-                    if ch:
-                        kw["channel"] = ch
-                    br = p.chromium.launch(**kw)
-                    break
-                except Exception:
-                    continue
-            if not br:
-                return None, []
-            try:
-                ctx = br.new_context(user_agent=MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
-                ctx.add_init_script(INIT_SCRIPT)
-                page = ctx.new_page()
+    def _run_on_page(page):
+        page.goto(search_url, wait_until="domcontentloaded", timeout=15000)
+        page.wait_for_timeout(1000)
 
-                page.goto(search_url, wait_until="domcontentloaded", timeout=15000)
-                page.wait_for_timeout(1000)
+        res_nav = page.evaluate("""() => {
+            const hs = Array.from(document.querySelectorAll('h2, h3'));
+            const h = hs.find(x => (x.textContent || '').includes('실시간 예약'));
+            if (!h) return { step: 'none' };
+            const sec = h.closest('.place_section, section') || h.parentElement;
+            if (sec) {
+                const aList = Array.from(sec.querySelectorAll('a[href]')).find(a => {
+                    const hf = a.getAttribute('href') || '';
+                    return hf.includes('place.naver.com/accommodation/list') || hf.includes('place.naver.com/place/list');
+                });
+                if (aList) return { step: 'url', url: aList.getAttribute('href') };
+            }
+            let root = h.parentElement;
+            for (let i = 0; i < 12 && root; i++) {
+                const els = Array.from(root.querySelectorAll('button, a'));
+                const exp = els.find(b => (b.textContent || '').trim() === '펼쳐서 더보기');
+                if (exp) { exp.click(); return { step: 'expanded' }; }
+                const more = els.find(b => {
+                    const t = (b.textContent || '').trim();
+                    return t.endsWith('더보기') && t !== '펼쳐서 더보기';
+                });
+                if (more) { more.click(); return { step: 'more' }; }
+                root = root.parentElement;
+            }
+            return { step: 'sec_only' };
+        }""")
 
-                res_nav = page.evaluate("""() => {
+        step = (res_nav or {}).get("step") or "none"
+        if step == "none":
+            return
+
+        if step == "url" and res_nav.get("url"):
+            page.goto(res_nav["url"], wait_until="domcontentloaded", timeout=15000)
+            page.wait_for_timeout(1500)
+        else:
+            if step == "expanded":
+                page.wait_for_timeout(900)
+                step = page.evaluate("""() => {
                     const hs = Array.from(document.querySelectorAll('h2, h3'));
                     const h = hs.find(x => (x.textContent || '').includes('실시간 예약'));
-                    if (!h) return { step: 'none' };
-                    const sec = h.closest('.place_section, section') || h.parentElement;
-                    if (sec) {
-                        const aList = Array.from(sec.querySelectorAll('a[href]')).find(a => {
-                            const hf = a.getAttribute('href') || '';
-                            return hf.includes('place.naver.com/accommodation/list') || hf.includes('place.naver.com/place/list');
-                        });
-                        if (aList) return { step: 'url', url: aList.getAttribute('href') };
-                    }
+                    if (!h) return 'sec_only';
                     let root = h.parentElement;
                     for (let i = 0; i < 12 && root; i++) {
                         const els = Array.from(root.querySelectorAll('button, a'));
-                        const exp = els.find(b => (b.textContent || '').trim() === '펼쳐서 더보기');
-                        if (exp) { exp.click(); return { step: 'expanded' }; }
                         const more = els.find(b => {
                             const t = (b.textContent || '').trim();
                             return t.endsWith('더보기') && t !== '펼쳐서 더보기';
                         });
-                        if (more) { more.click(); return { step: 'more' }; }
+                        if (more) { more.click(); return 'more'; }
                         root = root.parentElement;
                     }
-                    return { step: 'sec_only' };
+                    return 'sec_only';
                 }""")
 
-                step = (res_nav or {}).get("step") or "none"
-                if step == "none":
-                    return None, []
-
-                if step == "url" and res_nav.get("url"):
-                    page.goto(res_nav["url"], wait_until="domcontentloaded", timeout=15000)
-                    page.wait_for_timeout(1500)
-                else:
-                    if step == "expanded":
-                        page.wait_for_timeout(900)
-                        step = page.evaluate("""() => {
-                            const hs = Array.from(document.querySelectorAll('h2, h3'));
-                            const h = hs.find(x => (x.textContent || '').includes('실시간 예약'));
-                            if (!h) return 'sec_only';
-                            let root = h.parentElement;
-                            for (let i = 0; i < 12 && root; i++) {
-                                const els = Array.from(root.querySelectorAll('button, a'));
-                                const more = els.find(b => {
-                                    const t = (b.textContent || '').trim();
-                                    return t.endsWith('더보기') && t !== '펼쳐서 더보기';
-                                });
-                                if (more) { more.click(); return 'more'; }
-                                root = root.parentElement;
-                            }
-                            return 'sec_only';
-                        }""")
-
-                    if step == "more":
-                        for _ in range(30):
-                            if "place.naver.com" in page.url:
-                                break
-                            page.wait_for_timeout(200)
-                        page.wait_for_timeout(1400)
-
-                def _collect_all_frames():
-                    for fr in page.frames:
-                        try:
-                            _merge(fr.evaluate(_JS_DOM_ITEMS))
-                        except Exception:
-                            pass
-
-                _collect_all_frames()
-
-                last_cnt = len(collected)
-                stale = 0
-                for _ in range(16):
-                    if _found_target() or len(collected) >= depth:
+            if step == "more":
+                for _ in range(30):
+                    if "place.naver.com" in page.url:
                         break
-                    for fr in page.frames:
-                        try:
-                            fr.evaluate("""() => {
-                                const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
-                                if (sc) sc.scrollTop = sc.scrollHeight;
-                                window.scrollTo(0, document.body.scrollHeight);
-                            }""")
-                        except Exception:
-                            pass
-                    page.wait_for_timeout(550)
-                    _collect_all_frames()
-                    if len(collected) == last_cnt:
-                        stale += 1
-                        if stale >= 3:
-                            break
-                    else:
-                        stale = 0
-                        last_cnt = len(collected)
-            finally:
-                br.close()
+                    page.wait_for_timeout(200)
+                page.wait_for_timeout(1400)
+
+        def _collect_all_frames():
+            for fr in page.frames:
+                try:
+                    _merge(fr.evaluate(_JS_DOM_ITEMS))
+                except Exception:
+                    pass
+
+        _collect_all_frames()
+
+        last_cnt = len(collected)
+        stale = 0
+        for _ in range(16):
+            if _found_target() or len(collected) >= depth:
+                break
+            for fr in page.frames:
+                try:
+                    fr.evaluate("""() => {
+                        const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
+                        if (sc) sc.scrollTop = sc.scrollHeight;
+                        window.scrollTo(0, document.body.scrollHeight);
+                    }""")
+                except Exception:
+                    pass
+            page.wait_for_timeout(550)
+            _collect_all_frames()
+            if len(collected) == last_cnt:
+                stale += 1
+                if stale >= 3:
+                    break
+            else:
+                stale = 0
+                last_cnt = len(collected)
+
+    try:
+        if ext_page is not None:
+            _run_on_page(ext_page)
+        else:
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as p:
+                br = None
+                for ch in ("msedge", "chrome", None):
+                    try:
+                        kw = {"headless": True, "args": LAUNCH_ARGS}
+                        if ch:
+                            kw["channel"] = ch
+                        br = p.chromium.launch(**kw)
+                        break
+                    except Exception:
+                        continue
+                if not br:
+                    return None, []
+                try:
+                    ctx = br.new_context(user_agent=MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
+                    ctx.add_init_script(INIT_SCRIPT)
+                    page = ctx.new_page()
+                    _run_on_page(page)
+                finally:
+                    br.close()
     except Exception:
         pass
 

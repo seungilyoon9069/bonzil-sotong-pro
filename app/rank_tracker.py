@@ -135,16 +135,30 @@ def _save_record(rec: dict) -> None:
 def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_extract: bool = False) -> dict:
     resolved = naver.resolve_place(place_url)
     pid, ptype = resolved["place_id"], resolved["business_type"]
-    log(f"플레이스 정보 확인 중 ({pid})")
-    place = naver.fetch_place_facts(pid, ptype)
-
     rec = _load_record(pid)
+    log(f"플레이스 정보 확인 중 ({pid})")
+    place: dict = {}
+    try:
+        place = naver.fetch_place_facts(pid, ptype)
+    except Exception as e:
+        if rec.get("name"):
+            log(f"플레이스 기본 정보 일시 제한 — 저장된 업체 정보로 순위 조회 계속 ({e})")
+            place = {
+                "name": rec.get("name") or "",
+                "url": rec.get("url") or place_url,
+                "category": rec.get("category") or "",
+                "address": rec.get("address") or "",
+                "business_type": rec.get("business_type") or ptype,
+            }
+        else:
+            raise
+
     rec["pid"] = str(pid)
     rec["business_type"] = ptype
     rec["name"] = place.get("name") or rec.get("name") or f"업체 {pid}"
-    rec["url"] = place.get("url") or place_url
-    rec["category"] = place.get("category") or ""
-    rec["address"] = place.get("road_address") or place.get("address") or ""
+    rec["url"] = place.get("url") or rec.get("url") or place_url
+    rec["category"] = place.get("category") or rec.get("category") or ""
+    rec["address"] = place.get("road_address") or place.get("address") or rec.get("address") or ""
 
     kw_list = [re.sub(r"\s+", " ", k.strip()) for k in (keywords or []) if k and k.strip()]
     if not kw_list:
@@ -173,37 +187,76 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
 
     import time
     from . import browser as _br
-    lodging = is_lodging(place)
-    for idx_kw, kw in enumerate(rec["keywords"]):
-        log(f"순위 조회 ({idx_kw + 1}/{len(rec['keywords'])}): {kw}")
-        try:
-            res = naver.search_places(kw, depth=300, target_pid=pid)
-            items = res.get("items") or []
-            rk = naver.rank_of(items, pid)
-            if lodging:
-                brk, b_top15 = _br.scroll_booking_rank(kw, target_pid=pid, depth=150, target_name=rec.get("name") or "")
-                rec.setdefault("latest_booking_top", {})[kw] = b_top15
-            else:
-                brk = _booking_rank(items, pid)
-            top15 = []
-            for idx, it in enumerate(items[:15], 1):
-                s = naver.summarize_item(it)
-                s["rank"] = idx
-                top15.append(s)
-            latest_top[kw] = top15
-            day_ranks[kw] = {"rank": rk, "booking_rank": brk, "total": len(items)}
-        except Exception as e:
-            day_ranks[kw] = {"rank": None, "booking_rank": None, "total": 0, "error": str(e)}
-        if idx_kw < len(rec["keywords"]) - 1:
-            time.sleep(0.4)
+    lodging = is_lodging({"category": rec.get("category") or "", "business_type": rec.get("business_type") or ptype})
 
+    _pw_cm = None
+    _pw_br = None
+    _pw_page = None
+    if lodging:
+        try:
+            ok_pw, _ = _br._playwright_ok()
+            if ok_pw:
+                from playwright.sync_api import sync_playwright
+                _pw_cm = sync_playwright().start()
+                for ch in ("msedge", "chrome", None):
+                    try:
+                        kw_l = {"headless": True, "args": _br.LAUNCH_ARGS}
+                        if ch:
+                            kw_l["channel"] = ch
+                        _pw_br = _pw_cm.chromium.launch(**kw_l)
+                        break
+                    except Exception:
+                        continue
+                if _pw_br:
+                    _pw_ctx = _pw_br.new_context(user_agent=_br.MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
+                    _pw_ctx.add_init_script(_br.INIT_SCRIPT)
+                    _pw_page = _pw_ctx.new_page()
+        except Exception:
+            _pw_page = None
+
+    try:
+        for idx_kw, kw in enumerate(rec["keywords"]):
+            log(f"순위 조회 ({idx_kw + 1}/{len(rec['keywords'])}): {kw}")
+            try:
+                res = naver.search_places(kw, depth=300, target_pid=pid)
+                items = res.get("items") or []
+                rk = naver.rank_of(items, pid)
+                if lodging:
+                    brk, b_top15 = _br.scroll_booking_rank(kw, target_pid=pid, depth=150, target_name=rec.get("name") or "", ext_page=_pw_page)
+                    rec.setdefault("latest_booking_top", {})[kw] = b_top15
+                else:
+                    brk = _booking_rank(items, pid)
+                top15 = []
+                for idx, it in enumerate(items[:15], 1):
+                    s = naver.summarize_item(it)
+                    s["rank"] = idx
+                    top15.append(s)
+                latest_top[kw] = top15
+                day_ranks[kw] = {"rank": rk, "booking_rank": brk, "total": len(items)}
+            except Exception as e:
+                day_ranks[kw] = {"rank": None, "booking_rank": None, "total": 0, "error": str(e)}
+            if idx_kw < len(rec["keywords"]) - 1:
+                time.sleep(0.6)
+    finally:
+        try:
+            if _pw_br:
+                _pw_br.close()
+        except Exception:
+            pass
+        try:
+            if _pw_cm:
+                _pw_cm.stop()
+        except Exception:
+            pass
+
+    prev_hist = (rec.get("history") or {}).get(today) or {}
     rec["latest_top"] = latest_top
     rec["history"][today] = {
         "date": today,
         "checked_at": now().strftime("%Y-%m-%d %H:%M"),
-        "visitor_reviews": to_int(place.get("review_visitor")),
-        "blog_reviews": to_int(place.get("review_blog_cafe")),
-        "photos": to_int(place.get("photo_total")),
+        "visitor_reviews": to_int(place.get("review_visitor")) or prev_hist.get("visitor_reviews"),
+        "blog_reviews": to_int(place.get("review_blog_cafe")) or prev_hist.get("blog_reviews"),
+        "photos": to_int(place.get("photo_total")) or prev_hist.get("photos"),
         "ranks": day_ranks,
     }
     rec["dates"] = sorted(rec["history"].keys(), reverse=True)[:180]
