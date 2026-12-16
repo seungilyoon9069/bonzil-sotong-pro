@@ -37,6 +37,18 @@ def _save_all(data: dict) -> None:
         tmp.replace(fp)
 
 
+_SESSION_DAYS = (
+    ("1", 3, "1주 1차"),
+    ("2", 7, "1주 2차"),
+    ("3", 10, "2주 1차"),
+    ("4", 14, "2주 2차"),
+    ("5", 17, "3주 1차"),
+    ("6", 21, "3주 2차"),
+    ("7", 24, "4주 1차"),
+    ("8", 28, "4주 2차(마감)"),
+)
+
+
 def _week_dates(start_date: str) -> dict:
     try:
         base = _dt.date.fromisoformat(start_date[:10])
@@ -44,7 +56,7 @@ def _week_dates(start_date: str) -> dict:
         base = _dt.date.today()
     today = _dt.date.today()
     out = {}
-    for w, days in (("1", 7), ("2", 14), ("3", 21), ("end", 28)):
+    for w, days, label in _SESSION_DAYS:
         d = base + _dt.timedelta(days=days)
         diff = (d - today).days
         if diff == 0:
@@ -53,16 +65,16 @@ def _week_dates(start_date: str) -> dict:
             dday = f"D-{diff}"
         else:
             dday = f"D+{-diff}"
-        out[w] = {"date": d.isoformat(), "dday": dday, "diff": diff}
+        out[w] = {"date": d.isoformat(), "dday": dday, "diff": diff, "label": label, "days": days}
+    # 구버전 키 호환
+    out["end"] = out["8"]
     return out
 
 
 def _default_weeks() -> dict:
     return {
-        "1": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": "", "checks": {}},
-        "2": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": "", "checks": {}},
-        "3": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": "", "checks": {}},
-        "4": {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": "", "checks": {}},
+        str(i): {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": "", "checks": {}}
+        for i in range(1, 9)
     }
 
 
@@ -278,7 +290,8 @@ def upsert_item(payload: dict) -> dict:
                 existing[k] = str(payload[k]).strip()
         if isinstance(payload.get("weeks"), dict):
             wks = existing.setdefault("weeks", _default_weeks())
-            for w in ("1", "2", "3", "4"):
+            for w in [str(i) for i in range(1, 9)]:
+                wks.setdefault(w, {"done": False, "called_at": "", "blocked": "", "next_todo": "", "memo": "", "checks": {}})
                 if isinstance(payload["weeks"].get(w), dict):
                     wks[w] = {**wks.get(w, {}), **payload["weeks"][w]}
         item = existing

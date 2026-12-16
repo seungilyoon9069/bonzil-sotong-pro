@@ -11,52 +11,97 @@
   let timer = null;
   let viewMode = 'both'; // both | place | booking
   let captureMode = false;
+  let savedItemsCache = [];
 
   async function api(path, opts) { return App.api(path, opts); }
 
-  function fillClientPicker() {
-    const sel = $('#rkClientPick');
-    if (!sel) return;
+  function getFilteredClients(query) {
+    const q = (query || '').trim().toLowerCase();
     const clients = Object.values((App.state && App.state.clients) || {})
       .filter(c => c.place && window.MemoCore && window.MemoCore.placeLink(c.place))
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko'));
-    sel.innerHTML = '<option value="">메모 업체에서 고르기…</option>' +
-      clients.map(c => `<option value="${esc(window.MemoCore.placeLink(c.place))}">${esc(c.name)}</option>`).join('');
+    if (!q) return clients;
+    return clients.filter(c =>
+      String(c.name || '').toLowerCase().includes(q) ||
+      String(c.memo || '').toLowerCase().includes(q)
+    );
+  }
+
+  function fillClientPicker(query) {
+    const sel = $('#rkClientPick');
+    const hitsBox = $('#rkClientHits');
+    const q = (query !== undefined ? query : ($('#rkClientSearch') && $('#rkClientSearch').value)) || '';
+    const clients = getFilteredClients(q);
+    if (sel) {
+      const label = q.trim() ? `검색 결과 ${clients.length}개…` : `메모 업체에서 고르기 (${clients.length}개)…`;
+      sel.innerHTML = `<option value="">${esc(label)}</option>` +
+        clients.map(c => `<option value="${esc(window.MemoCore.placeLink(c.place))}">${esc(c.name)}</option>`).join('');
+    }
+    if (hitsBox) {
+      if (!q.trim()) {
+        hitsBox.classList.add('hidden');
+        hitsBox.innerHTML = '';
+      } else {
+        hitsBox.classList.remove('hidden');
+        if (!clients.length) {
+          hitsBox.innerHTML = '<span class="muted" style="font-size:12px">검색된 메모 업체가 없습니다.</span>';
+        } else {
+          hitsBox.innerHTML = clients.slice(0, 14).map(c => {
+            const url = window.MemoCore.placeLink(c.place);
+            return `<button type="button" class="ghost small rk-hit-chip" data-url="${esc(url)}" data-name="${esc(c.name)}"
+              style="border:1px solid #bfdbfe;background:#eff6ff;color:#1e40af;border-radius:999px;padding:4px 10px;font-size:12px">${esc(c.name)}</button>`;
+          }).join('') + (clients.length > 14 ? `<span class="muted" style="font-size:11.5px;align-self:center">외 ${clients.length - 14}개</span>` : '');
+          $$('.rk-hit-chip', hitsBox).forEach(b => b.onclick = () => {
+            $('#rkUrl').value = b.dataset.url;
+            $('#rkKeywords').value = '';
+            App.toast(`'${b.dataset.name}' 선택됨 — 조회 버튼을 눌러 주세요.`);
+          });
+        }
+      }
+    }
+  }
+
+  function renderSavedList(items, query) {
+    const box = $('#rkSavedList');
+    if (!box) return;
+    const q = (query !== undefined ? query : ($('#rkClientSearch') && $('#rkClientSearch').value) || '').trim().toLowerCase();
+    const list = q ? (items || []).filter(it => String(it.name || '').toLowerCase().includes(q)) : (items || []);
+    if (!list.length) {
+      box.innerHTML = q
+        ? '<div class="empty small">검색어와 일치하는 저장된 순위 기록이 없습니다.</div>'
+        : '<div class="empty small">아직 추적 중인 업체가 없습니다. 위에서 플레이스 주소를 넣고 조회해 보세요.</div>';
+      return;
+    }
+    box.innerHTML = list.map(it => `
+      <div class="rk-saved-item${currentRec && currentRec.pid === it.pid ? ' on' : ''}" data-pid="${esc(it.pid)}">
+        <div>
+          <b>${esc(it.name)}</b>
+          <span class="muted"> · 키워드 ${it.keyword_count}개 · 방문자 ${it.visitor_reviews} / 블로그 ${it.blog_reviews} · 최근 ${esc(it.last_checked || '-')}</span>
+        </div>
+        <div class="rk-saved-btns">
+          <button type="button" class="ghost small" data-open="${esc(it.pid)}">보기</button>
+          <button type="button" class="ghost small" data-del="${esc(it.pid)}">삭제</button>
+        </div>
+      </div>
+    `).join('');
+    $$('[data-open]', box).forEach(b => b.onclick = () => openRecord(b.dataset.open));
+    $$('[data-del]', box).forEach(b => b.onclick = async () => {
+      if (!confirm('이 업체의 순위 기록을 삭제할까요?')) return;
+      await api('/api/rank/delete', { method: 'POST', body: { pid: b.dataset.del } });
+      if (currentRec && currentRec.pid === b.dataset.del) {
+        currentRec = null;
+        $('#rkResultCard').classList.add('hidden');
+      }
+      loadList();
+    });
   }
 
   async function loadList() {
     fillClientPicker();
     try {
       const d = await api('/api/rank/list');
-      const items = d.items || [];
-      const box = $('#rkSavedList');
-      if (!box) return;
-      if (!items.length) {
-        box.innerHTML = '<div class="empty small">아직 추적 중인 업체가 없습니다. 위에서 플레이스 주소를 넣고 조회해 보세요.</div>';
-        return;
-      }
-      box.innerHTML = items.map(it => `
-        <div class="rk-saved-item${currentRec && currentRec.pid === it.pid ? ' on' : ''}" data-pid="${esc(it.pid)}">
-          <div>
-            <b>${esc(it.name)}</b>
-            <span class="muted"> · 키워드 ${it.keyword_count}개 · 방문자 ${it.visitor_reviews} / 블로그 ${it.blog_reviews} · 최근 ${esc(it.last_checked || '-')}</span>
-          </div>
-          <div class="rk-saved-btns">
-            <button type="button" class="ghost small" data-open="${esc(it.pid)}">보기</button>
-            <button type="button" class="ghost small" data-del="${esc(it.pid)}">삭제</button>
-          </div>
-        </div>
-      `).join('');
-      $$('[data-open]', box).forEach(b => b.onclick = () => openRecord(b.dataset.open));
-      $$('[data-del]', box).forEach(b => b.onclick = async () => {
-        if (!confirm('이 업체의 순위 기록을 삭제할까요?')) return;
-        await api('/api/rank/delete', { method: 'POST', body: { pid: b.dataset.del } });
-        if (currentRec && currentRec.pid === b.dataset.del) {
-          currentRec = null;
-          $('#rkResultCard').classList.add('hidden');
-        }
-        loadList();
-      });
+      savedItemsCache = d.items || [];
+      renderSavedList(savedItemsCache);
     } catch (e) { /* 조용히 */ }
   }
 
@@ -231,6 +276,11 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    const search = $('#rkClientSearch');
+    if (search) search.addEventListener('input', () => {
+      fillClientPicker(search.value);
+      renderSavedList(savedItemsCache, search.value);
+    });
     const pick = $('#rkClientPick');
     if (pick) pick.addEventListener('change', () => {
       if (pick.value) {

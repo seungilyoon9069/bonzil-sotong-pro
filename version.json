@@ -1,5 +1,5 @@
 {
- "version": "3.2.109",
- "build": "20261216-1058",
- "notes": "kakao_direct.ps1 PowerShell [ref] 문법 오류 수정 및 stderr 진단 표시"
+ "version": "3.2.110",
+ "build": "20261216-1116",
+ "notes": "1개월 점검 주 2회(8회차) 관리 시스템 및 순위 추적 업체 검색 추가"
 }
