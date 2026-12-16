@@ -790,83 +790,75 @@ def _foreground_kakao_room() -> str:
 
 
 def _send_one_room_items(exe: Path, items: list, room: str, *, room_idx: int = 0, room_total: int = 0) -> dict:
-    """KakaoBatchSender.exe 'send' 모드로 항목(문구 1개 또는 사진 폴더 1개)을 번호순으로 하나씩 보낸다."""
-    import shutil
-    stage_root = config.DATA / "send-stage" / f"mat-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
-    stage_root.mkdir(parents=True, exist_ok=True)
-    active_room = (room or "").strip()
-    sent_text = 0
-    sent_images = 0
-    total_items = len(items)
-    prefix = f"[{room_idx}/{room_total}] " if room_total else ""
-    try:
-        for seq, item in enumerate(items, 1):
-            if CANCEL.is_set():
-                return {"state": "stopped", "sentText": sent_text, "sentImages": sent_images}
-            num = int(item.get("number") or seq)
-            with JOB_LOCK:
-                JOB["state"] = "running"
-                JOB["item"] = num
-                JOB["phase"] = "발송 중"
-            item_dir = stage_root / f"step_{seq:02d}_{num:02d}"
-            item_dir.mkdir(parents=True, exist_ok=True)
-            is_text = "text" in item
-            img_count = 0
-            if is_text:
-                body = str(item["text"] or "").strip()
-                if not body:
-                    continue
-                (item_dir / "01_text.txt").write_text(body, encoding="utf-8")
-                label = f"{num}번 문구"
-            else:
-                files = item.get("paths") or []
-                for i, src_str in enumerate(files, 1):
-                    src = Path(src_str)
-                    if not src.is_file():
-                        continue
-                    ext = src.suffix or ".jpg"
-                    dst = item_dir / f"{i:03d}{ext}"
-                    try:
-                        os.link(src, dst)
-                    except Exception:
-                        shutil.copy2(src, dst)
-                    img_count += 1
-                if not img_count:
-                    continue
-                label = f"{num}번째 사진({img_count}장)"
+    """PowerShell STA 네이티브 발송기(kakao_direct.ps1)로 클립보드+Ctrl+V+Enter만으로 안전하게 보낸다."""
+    global PROC, STOP_FILE, INPUT_FILE
+    if os.name != "nt":
+        raise SendError("카카오톡 자동 발송은 Windows PC에서만 동작합니다.")
+    ps1 = Path(__file__).with_name("kakao_direct.ps1")
+    if not ps1.is_file():
+        raise SendError("kakao_direct.ps1 파일을 찾지 못했습니다.")
+    config.ensure_dirs()
+    tag = f"direct-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
+    inp = config.DATA / f"{tag}.json"
+    stop = inp.with_suffix(".json.stop")
+    INPUT_FILE, STOP_FILE = inp, stop
+    inp.write_text(json.dumps({
+        "room": (room or "").strip(),
+        "stopFile": str(stop),
+        "items": items,
+    }, ensure_ascii=False), encoding="utf-8")
 
+    prefix = f"[{room_idx}/{room_total}] " if room_total else ""
+    latest: dict = {}
+    try:
+        PROC = subprocess.Popen(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", str(ps1), "-PayloadPath", str(inp)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+            errors="replace", bufsize=1,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        assert PROC.stdout is not None
+        for line in PROC.stdout:
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            try:
+                ev = json.loads(line)
+            except Exception:
+                continue
+            if not isinstance(ev, dict):
+                continue
+            latest = ev
             with JOB_LOCK:
-                JOB["message"] = f"{prefix}{label} 보내는 중 ({seq}/{total_items})"
-            result = _run_queue(
-                exe, "send", {"folder": str(item_dir), "room": active_room},
-                timeout=600, subjob=True,
-            )
-            if (result or {}).get("state") == "stopped" or CANCEL.is_set():
-                return {"state": "stopped", "sentText": sent_text, "sentImages": sent_images}
-            if is_text:
-                sent_text += 1
-            else:
-                sent_images += img_count
-            with JOB_LOCK:
-                JOB["sentText"] = sent_text
-                JOB["sentImages"] = sent_images
-            _log(f"{prefix}[{seq}/{total_items}] {label} 완료 ✓")
-            if not active_room:
-                detected = _foreground_kakao_room()
-                if detected:
-                    active_room = detected
-                    with JOB_LOCK:
-                        JOB["room"] = active_room
-                    _log(f"열린 채팅방 '{active_room}' 확인 — 나머지 항목을 이어서 보냅니다.")
-            if seq < total_items:
-                _sleep_cancel(0.8)
+                if isinstance(ev.get("item"), int):
+                    JOB["item"] = ev["item"]
+                if isinstance(ev.get("sentText"), int):
+                    JOB["sentText"] = ev["sentText"]
+                if isinstance(ev.get("sentImages"), int):
+                    JOB["sentImages"] = ev["sentImages"]
+                if isinstance(ev.get("message"), str) and ev["message"]:
+                    JOB["message"] = f"{prefix}{ev['message']}"
+                    _log(f"{prefix}{ev['message']}")
+        PROC.wait(timeout=15)
+        code = PROC.returncode
     finally:
-        shutil.rmtree(stage_root, ignore_errors=True)
+        PROC = None
+        for p in (inp, stop):
+            try:
+                p.unlink(missing_ok=True)
+            except Exception:
+                pass
+    if latest.get("state") == "error":
+        raise SendError(latest.get("message") or "카톡 발송 중 오류가 발생했습니다.")
+    if latest.get("state") == "stopped" or CANCEL.is_set():
+        return {"state": "stopped", "sentText": latest.get("sentText", 0), "sentImages": latest.get("sentImages", 0)}
+    if code != 0 and latest.get("state") != "done":
+        raise SendError(latest.get("message") or "카톡 채팅방을 찾지 못했거나 발송에 실패했습니다.")
     return {
         "state": "done",
-        "message": f"{prefix}문구 {sent_text}건 · 사진 {sent_images}장 전송 완료",
-        "sentText": sent_text,
-        "sentImages": sent_images,
+        "message": f"{prefix}{latest.get('message') or '전송 완료'}",
+        "sentText": latest.get("sentText", 0),
+        "sentImages": latest.get("sentImages", 0),
     }
 
 

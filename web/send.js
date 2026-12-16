@@ -474,8 +474,7 @@
       const choice = await openRoomPickerModal(detected, allItems);
       if (!choice) return;
       if (choice.mode === 'rooms') rooms = choice.rooms;
-    }
-    if (rooms.length) {
+    } else if (rooms.length) {
       const ask = rooms.length > 1
         ? `${rooms.length}개 방에 같은 자료를 차례로 보냅니다.\n${rooms.map((r, i) => `${i + 1}) ${r}`).join('\n')}\n\n발송 중에는 카톡 창을 건드리지 마세요.`
         : `'${rooms[0]}' 방으로 보낼까요?\n발송 중에는 카톡 창을 건드리지 마세요.`;
