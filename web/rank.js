@@ -421,7 +421,7 @@
   function showTop(kw) {
     const box = $('#rkTopBox');
     if (!box || !currentRec) return;
-    const isBk = mode === 'booking';
+    const isBk = viewMode === 'booking';
     const bkList = (currentRec.latest_booking_top || {})[kw] || [];
     const list = (isBk && bkList.length) ? bkList : ((currentRec.latest_top || {})[kw] || []);
     if (!list.length) {
@@ -433,10 +433,12 @@
       `<div class="rk-top-list">` +
       list.map(it => {
         const isMe = String(it.id) === String(currentRec.pid);
+        const rev = (it.visitor_reviews != null && it.blog_reviews != null) ? `방 ${it.visitor_reviews} · 블 ${it.blog_reviews} · ` : '';
+        const bkTxt = (it.has_booking || it.hasBooking) ? '예약ON' : '예약없음';
         return `<div class="rk-top-row${isMe ? ' me' : ''}">
           <span class="rk-pos">${it.rank}위</span>
           <b class="rk-nm">${esc(it.name)}${isMe ? ' ★우리업체' : ''}</b>
-          <span class="rk-meta">방 ${it.visitor_reviews} · 블 ${it.blog_reviews} · ${it.has_booking ? '예약ON' : '예약없음'}</span>
+          <span class="rk-meta">${rev}${bkTxt}</span>
         </div>`;
       }).join('') +
       `</div>`;
