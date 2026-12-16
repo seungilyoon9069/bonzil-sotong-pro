@@ -1168,8 +1168,11 @@ input:not([type]):focus{border-color:#9db6e8;box-shadow:0 0 0 3px rgba(42,91,215
 .rk-table th{background:#f8fafc;font-weight:700;color:#334155}
 .rk-rev{font-size:10.5px;font-weight:500;color:#64748b;margin-top:2px}
 .rk-kw{text-align:left!important;background:#fafbfd}
-.rk-kw-btn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:#1d4ed8;cursor:pointer;text-align:left}
+.rk-kw-btn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:#1d4ed8;cursor:pointer;text-align:left;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
 .rk-kw-btn:hover{text-decoration:underline}
+.rk-sp-tag{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;background:#e0f2fe;color:#0369a1;letter-spacing:-0.02em}
+.rk-ns-tag{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;background:#f1f5f9;color:#475569;letter-spacing:-0.02em}
+.rk-sp-dot{display:inline-block;padding:0 3px;margin:0 1px;border-radius:3px;background:#dbeafe;color:#1d4ed8;font-size:10px;font-weight:800;line-height:1.3}
 .rk-cell.top10{background:#fef2f2;color:#b91c1c}
 .rk-cell.top30{background:#eff6ff;color:#1d4ed8}
 .rk-cell.miss{color:#94a3b8}

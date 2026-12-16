@@ -377,6 +377,23 @@
     }).join('');
 
     const vols = currentRec.volumes || {};
+    const nsCounts = {};
+    for (const kw of kws) {
+      const ns = kw.replace(/\s+/g, '');
+      nsCounts[ns] = (nsCounts[ns] || 0) + 1;
+    }
+    const formatKwHtml = kw => {
+      const hasSpace = /\s/.test(kw);
+      const hasPair = (nsCounts[kw.replace(/\s+/g, '')] || 0) > 1;
+      const body = (!captureMode && hasSpace)
+        ? esc(kw).replace(/ /g, '<span class="rk-sp-dot" title="띄어쓰기">␣</span>')
+        : esc(kw);
+      const tag = hasSpace
+        ? '<span class="rk-sp-tag">띄어</span>'
+        : (hasPair ? '<span class="rk-ns-tag">붙여</span>' : '');
+      return `${body}${tag}`;
+    };
+
     const bodyRows = kws.map(kw => {
       const v = vols[kw];
       const vTxt = typeof v === 'number' && v > 0 ? `${v.toLocaleString()}건` : '-';
@@ -390,7 +407,7 @@
         const prevEntry = prevCol ? (((prevCol.hist || {}).ranks || {})[kw]) : null;
         return rankCell(entry, prevEntry);
       }).join('');
-      return `<tr><td class="rk-kw"><button type="button" class="rk-kw-btn" data-kw="${esc(kw)}">${esc(kw)}</button></td><td class="rk-vol">${vTxt}</td>${deltaCols}${cells}</tr>`;
+      return `<tr><td class="rk-kw"><button type="button" class="rk-kw-btn" data-kw="${esc(kw)}">${formatKwHtml(kw)}</button></td><td class="rk-vol">${vTxt}</td>${deltaCols}${cells}</tr>`;
     }).join('');
 
     $('#rkTableWrap').innerHTML = cols.length
@@ -496,6 +513,33 @@
       $$('#rkPeriodModes [data-period]').forEach(x => x.classList.toggle('on', x === b));
       renderRecord();
     }));
+    const spacePairBtn = $('#rkAddSpacePairs');
+    if (spacePairBtn) spacePairBtn.addEventListener('click', () => {
+      const raw = ($('#rkKeywords').value || '').trim() || ((currentRec && currentRec.keywords) || []).join(', ');
+      if (!raw) return App.toast('먼저 키워드를 입력하거나 조회해 주세요.', true);
+      const list = raw.split(',').map(s => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
+      const set = new Set(list);
+      const tokens = ['독채', '풀빌라', '글램핑', '캠핑장', '한옥', '온수풀', '스파', '자쿠지', '애견', '반려견', '바베큐', '키즈', '가족', '커플', '오션뷰', '계곡', '감성', '신축', '펜션', '숙소', '추천'];
+      let added = 0;
+      for (const kw of [...list]) {
+        if (/\s/.test(kw)) {
+          const tight = kw.replace(/\s+/g, '');
+          if (tight && !set.has(tight)) { set.add(tight); added++; }
+        } else {
+          let spaced = kw;
+          for (const tk of tokens) {
+            const idx = spaced.indexOf(tk);
+            if (idx > 0 && spaced[idx - 1] !== ' ') {
+              spaced = spaced.slice(0, idx) + ' ' + spaced.slice(idx);
+              break;
+            }
+          }
+          if (spaced !== kw && !set.has(spaced)) { set.add(spaced); added++; }
+        }
+      }
+      $('#rkKeywords').value = Array.from(set).slice(0, 28).join(', ');
+      App.toast(added ? `띄어쓰기·붙여쓰기 짝 ${added}개 추가됨 — '오늘 순위 다시 조회'를 눌러 주세요.` : '이미 짝 키워드가 모두 들어 있습니다.');
+    });
     const capBtn = $('#rkCapToggle');
     if (capBtn) capBtn.addEventListener('click', () => {
       captureMode = !captureMode;

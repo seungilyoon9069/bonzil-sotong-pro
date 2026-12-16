@@ -733,7 +733,7 @@
           <label>메모 업체 선택<select id="rkClientPick"></select></label>
           <div id="rkClientHits" class="span2 hidden" style="display:flex;flex-wrap:wrap;gap:6px"></div>
           <label class="span2">네이버 플레이스 주소<input id="rkUrl" placeholder="https://m.place.naver.com/accommodation/..." autocomplete="off"></label>
-          <label class="span2">추적할 키워드 (비워 두면 지역·특징 조합 자동 추출, 쉼표 구분)<input id="rkKeywords" placeholder="예: 강화도 한옥펜션, 강화도 독채펜션, 강화도 펜션" autocomplete="off"></label>
+          <label class="span2">추적할 키워드 (띄어쓰기 구분 별도 조회 · 비워 두면 붙여쓰기/띄어쓰기 자동 추출, 쉼표 구분)<input id="rkKeywords" placeholder="예: 강화도독채펜션, 강화도 독채펜션, 강화도 독채 펜션" autocomplete="off"></label>
         </div>
         <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
           <button type="button" class="primary" id="rkRun">🔍 키워드 추출 · 순위 조회</button>
@@ -755,6 +755,7 @@
               <button type="button" class="ghost small" data-period="weekly">주별</button>
               <button type="button" class="ghost small" data-period="monthly">월별</button>
             </div>
+            <button type="button" class="ghost small" id="rkAddSpacePairs" title="현재 키워드의 붙여쓰기·띄어쓰기 짝을 추가합니다">␣ 띄어쓰기 짝 추가</button>
             <button type="button" class="ghost small" id="rkCapToggle">📸 대표 보고용 화면</button>
             <button type="button" class="ghost small" id="rkRefresh">🔄 오늘 순위 다시 조회</button>
           </div>

@@ -77,24 +77,30 @@ def extract_keywords(place: dict, ugc_titles: list[str] | None = None) -> list[s
     if name:
         kws.append(name)
 
-    # 1) 핵심 지역 + 특징 조합 (띄어쓰기 없는 형태 우선: 애드로그 기준)
+    # 1) 핵심 지역 + 특징 조합 (붙여쓰기 + 띄어쓰기 구분 함께 추출)
     for reg in regions[:3]:
         for feat in feats[:4]:
-            cand = f"{reg}{feat}{search_cat}" if lodging else f"{reg} {feat}"
-            if cand not in kws:
-                kws.append(cand)
-        if lodging and feats and f"{reg}{feats[0]}" not in kws:
-            kws.append(f"{reg}{feats[0]}")
+            tight = f"{reg}{feat}{search_cat}" if lodging else f"{reg}{feat}"
+            spaced = f"{reg} {feat}{search_cat}" if lodging else f"{reg} {feat}"
+            for cand in (tight, spaced):
+                if cand not in kws:
+                    kws.append(cand)
+        if lodging and feats:
+            for cand in (f"{reg}{feats[0]}", f"{reg} {feats[0]}"):
+                if cand not in kws:
+                    kws.append(cand)
 
-    # 2) 지역 + 업종 / 추천 (숙박업만 '숙소' 포함)
+    # 2) 지역 + 업종 / 추천 (붙여쓰기 + 띄어쓰기 구분 함께 추출)
     suffixes = (search_cat, f"{search_cat}추천", "숙소") if lodging else (search_cat, f"{search_cat}추천")
-    for reg in regions[:4]:
+    for reg in regions[:3]:
         for suffix in suffixes:
-            cand = f"{reg}{suffix}"
-            if cand not in kws:
-                kws.append(cand)
+            tight = f"{reg}{suffix}"
+            spaced = f"{reg} {suffix}"
+            for cand in (tight, spaced):
+                if cand not in kws:
+                    kws.append(cand)
 
-    return kws[:18]
+    return kws[:26]
 
 
 def _booking_rank(items: list[dict], pid: str) -> int | None:
@@ -135,22 +141,22 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print) -> d
     rec["category"] = place.get("category") or ""
     rec["address"] = place.get("road_address") or place.get("address") or ""
 
-    kw_list = [k.strip() for k in (keywords or []) if k and k.strip()]
+    kw_list = [re.sub(r"\s+", " ", k.strip()) for k in (keywords or []) if k and k.strip()]
     if not kw_list:
         if rec.get("keywords"):
-            kw_list = rec["keywords"]
+            kw_list = [re.sub(r"\s+", " ", k.strip()) for k in rec["keywords"] if k and k.strip()]
         else:
             log("블로그 후기 제목에서 노출 키워드 단서 수집 중")
             ugc_titles = naver.fetch_ugc_titles(pid, ptype)
             kw_list = extract_keywords(place, ugc_titles=ugc_titles)
-    # 중복 제거
+    # 중복 제거 (띄어쓰기가 다르면 별도 키워드로 유지)
     seen = set()
     uniq_kws = []
     for k in kw_list:
         if k not in seen:
             seen.add(k)
             uniq_kws.append(k)
-    rec["keywords"] = uniq_kws[:20]
+    rec["keywords"] = uniq_kws[:28]
 
     today = now().strftime("%Y-%m-%d")
     day_ranks: dict[str, dict] = {}
