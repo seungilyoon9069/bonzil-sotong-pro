@@ -42,7 +42,7 @@ BACKUP_KEEP = 3
 LOG_MAX_BYTES = 200 * 1024
 
 # 업데이트해도 되는 것만. data/output/backups/.env/devtest 는 여기에 없다.
-UPDATE_DIRS = ("app", "web", "assets", "samples")
+UPDATE_DIRS = ("app", "web", "assets", "samples", "extension")
 UPDATE_FILES = (
     "version.json", "README.md", "requirements.txt", ".env.example",
     "사용설명서.txt", "설치.bat", "실행.bat", "종료.bat", "run_hidden.vbs",
