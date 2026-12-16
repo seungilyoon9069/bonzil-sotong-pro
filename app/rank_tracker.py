@@ -192,47 +192,77 @@ def run_check(place_url: str, keywords: list[str] | None = None, log=print, re_e
     _pw_cm = None
     _pw_br = None
     _pw_page = None
-    if lodging:
-        try:
-            ok_pw, why_pw = _br._playwright_ok()
-            if ok_pw:
-                from playwright.sync_api import sync_playwright
-                _pw_cm = sync_playwright().start()
-                for ch in ("msedge", "chrome", None):
-                    try:
-                        kw_l = {"headless": True, "args": _br.LAUNCH_ARGS}
-                        if ch:
-                            kw_l["channel"] = ch
-                        _pw_br = _pw_cm.chromium.launch(**kw_l)
-                        break
-                    except Exception:
-                        continue
-                if _pw_br:
-                    _pw_ctx = _pw_br.new_context(user_agent=_br.MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
-                    _pw_ctx.add_init_script(_br.INIT_SCRIPT)
-                    _pw_page = _pw_ctx.new_page()
-                else:
-                    log("안내: 실시간 예약 브라우저 실행 실패(Edge/Chrome 확인 필요)")
-            else:
-                log(f"안내: 실시간 예약 조회 비활성 ({why_pw})")
-        except Exception as e:
-            log(f"안내: 실시간 예약 브라우저 준비 실패 ({e})")
-            _pw_page = None
+    try:
+        ok_pw, why_pw = _br._playwright_ok()
+        if ok_pw:
+            from playwright.sync_api import sync_playwright
+            _pw_cm = sync_playwright().start()
+            for ch in ("msedge", "chrome", None):
+                try:
+                    kw_l = {"headless": True, "args": _br.LAUNCH_ARGS}
+                    if ch:
+                        kw_l["channel"] = ch
+                    _pw_br = _pw_cm.chromium.launch(**kw_l)
+                    break
+                except Exception:
+                    continue
+            if _pw_br:
+                _pw_ctx = _pw_br.new_context(user_agent=_br.MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
+                _pw_ctx.add_init_script(_br.INIT_SCRIPT)
+                _pw_page = _pw_ctx.new_page()
+                try:
+                    _pw_page.goto("https://m.search.naver.com/", wait_until="domcontentloaded", timeout=10000)
+                    _pw_page.wait_for_timeout(400)
+                except Exception:
+                    pass
+            elif lodging:
+                log("안내: 브라우저 실행 실패(Edge/Chrome 확인 필요)")
+        elif lodging:
+            log(f"안내: 브라우저 비활성 ({why_pw})")
+    except Exception as e:
+        if lodging:
+            log(f"안내: 브라우저 준비 실패 ({e})")
+        _pw_page = None
 
     prev_hist = (rec.get("history") or {}).get(today) or {}
     prev_ranks = prev_hist.get("ranks") or {}
+    urllib_blocked = False
 
     try:
         for idx_kw, kw in enumerate(rec["keywords"]):
             log(f"순위 조회 ({idx_kw + 1}/{len(rec['keywords'])}): {kw}")
             try:
-                res = naver.search_places(kw, depth=300, target_pid=pid)
-                items = res.get("items") or []
+                sec_urls = {"place_url": "", "booking_url": ""}
+                items = []
+                if not urllib_blocked:
+                    try:
+                        res = naver.search_places(kw, depth=300, target_pid=pid)
+                        items = res.get("items") or []
+                        if len(items) == 0:
+                            urllib_blocked = True
+                    except Exception:
+                        urllib_blocked = True
+
+                if not items and _pw_page is not None:
+                    if urllib_blocked and idx_kw == 0:
+                        log("  -> HTTP 요청 제한 감지, 브라우저 세션으로 우회 전환")
+                    sec_urls = _br.find_search_section_urls(kw, _pw_page)
+                    items = _br.scroll_place_list(
+                        kw, depth=300, target_pid=pid,
+                        ext_page=_pw_page, start_url=sec_urls.get("place_url") or None
+                    )
+
                 if len(items) == 0:
-                    raise RuntimeError("네이버 검색 결과 0건(일시 접속 제한 가능)")
+                    raise RuntimeError("네이버 검색 결과 0건(일시 접속 제한)")
+
                 rk = naver.rank_of(items, pid)
                 if lodging:
-                    brk, b_top15 = _br.scroll_booking_rank(kw, target_pid=pid, depth=150, target_name=rec.get("name") or "", ext_page=_pw_page)
+                    b_url = sec_urls.get("booking_url") or ""
+                    brk, b_top15 = _br.scroll_booking_rank(
+                        kw, target_pid=pid, depth=150,
+                        target_name=rec.get("name") or "",
+                        ext_page=_pw_page, preloaded_url=b_url
+                    )
                     if b_top15:
                         rec.setdefault("latest_booking_top", {})[kw] = b_top15
                 else:

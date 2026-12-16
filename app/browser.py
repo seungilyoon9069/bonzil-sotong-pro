@@ -1092,16 +1092,17 @@ def open_path(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(p)])
 
 
-def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300, target_pid: str | None = None) -> list[dict]:
+def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300, target_pid: str | None = None, ext_page=None, start_url: str | None = None) -> list[dict]:
     """실제 브라우저로 네이버 모바일 플레이스 검색 결과를 스크롤해 최대 300위까지 수집한다."""
     import urllib.parse
 
-    ok, _ = _playwright_ok()
-    if not ok:
-        return []
+    if ext_page is None:
+        ok, _ = _playwright_ok()
+        if not ok:
+            return []
     q = urllib.parse.quote(keyword)
-    url = f"https://m.place.naver.com/place/list?query={q}"
-    if x and y:
+    url = start_url or f"https://m.place.naver.com/place/list?query={q}"
+    if not start_url and x and y:
         url += f"&x={x}&y={y}"
 
     collected: list[dict] = []
@@ -1122,75 +1123,136 @@ def scroll_place_list(keyword: str, x=None, y=None, depth: int = 300, target_pid
                 if isinstance(v, (dict, list)):
                     _absorb(v)
 
-    # 스레드마다 자기 브라우저를 띄우므로 공용 락을 잡지 않는다.
-    # (락을 잡으면 주변 키워드 검색을 병렬로 돌려도 한 줄로 서서 이득이 없다)
-    try:
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as p:
-            br = None
-            for ch in ("msedge", "chrome", None):
+    def _run_on_page(page):
+        def on_resp(resp):
+            if "graphql" in resp.url:
                 try:
-                    kw = {"headless": True, "args": LAUNCH_ARGS}
-                    if ch:
-                        kw["channel"] = ch
-                    br = p.chromium.launch(**kw)
-                    break
-                except Exception:
-                    continue
-            if not br:
-                return []
-            try:
-                ctx = br.new_context(user_agent=MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
-                ctx.add_init_script(INIT_SCRIPT)
-                page = ctx.new_page()
-
-                def on_resp(resp):
-                    if "graphql" in resp.url:
-                        try:
-                            _absorb(resp.json())
-                        except Exception:
-                            pass
-
-                page.on("response", on_resp)
-                page.goto(url, wait_until="domcontentloaded", timeout=15000)
-                # 목록은 화면이 그려진 뒤 GraphQL로 따로 받아온다.
-                # 첫 데이터가 도착하는 순간을 기다린다(최대 4초).
-                for _ in range(25):
-                    if collected:
-                        break
-                    page.wait_for_timeout(160)
-                try:
-                    ap = page.evaluate("() => window.__APOLLO_STATE__ || null")
-                    if ap:
-                        _absorb(ap)
+                    _absorb(resp.json())
                 except Exception:
                     pass
 
-                last_cnt = len(collected)
-                stale = 0
-                for _ in range(8):
-                    if len(collected) >= depth:
+        page.on("response", on_resp)
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            for _ in range(25):
+                if collected:
+                    break
+                page.wait_for_timeout(160)
+            try:
+                for fr in page.frames:
+                    ap = fr.evaluate("() => window.__APOLLO_STATE__ || null")
+                    if ap:
+                        _absorb(ap)
+            except Exception:
+                pass
+            if not collected:
+                try:
+                    for fr in page.frames:
+                        dom_its = fr.evaluate("""() => {
+                            const out = [];
+                            for (const li of document.querySelectorAll('li')) {
+                                const btns = Array.from(li.querySelectorAll('button'));
+                                if (!btns.some(b => (b.textContent || '').trim() === '저장')) continue;
+                                if (btns.some(b => (b.textContent || '').trim() === '광고')) continue;
+                                const m = li.innerHTML.match(/\\/(?:accommodation|place|restaurant)\\/(\\d+)/);
+                                const img = li.querySelector('img[alt]');
+                                const nm = img ? (img.getAttribute('alt') || '').trim() : '';
+                                if (m && m[1]) out.push({ id: m[1], name: nm || m[1] });
+                            }
+                            return out;
+                        }""")
+                        for it in (dom_its or []):
+                            pid_s = str(it.get("id") or "")
+                            if pid_s and pid_s not in seen:
+                                seen.add(pid_s)
+                                collected.append(it)
+                except Exception:
+                    pass
+
+            last_cnt = len(collected)
+            stale = 0
+            for _ in range(10):
+                if len(collected) >= depth:
+                    break
+                if target_pid and str(target_pid) in seen:
+                    break
+                page.evaluate("""() => {
+                    const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
+                    if (sc) sc.scrollTop = sc.scrollHeight;
+                    window.scrollTo(0, document.body.scrollHeight);
+                }""")
+                page.wait_for_timeout(450)
+                if len(collected) == last_cnt:
+                    stale += 1
+                    if stale >= 2:
                         break
-                    if target_pid and str(target_pid) in seen:
+                else:
+                    stale = 0
+                    last_cnt = len(collected)
+        finally:
+            try:
+                page.remove_listener("response", on_resp)
+            except Exception:
+                pass
+
+    try:
+        if ext_page is not None:
+            _run_on_page(ext_page)
+        else:
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as p:
+                br = None
+                for ch in ("msedge", "chrome", None):
+                    try:
+                        kw = {"headless": True, "args": LAUNCH_ARGS}
+                        if ch:
+                            kw["channel"] = ch
+                        br = p.chromium.launch(**kw)
                         break
-                    page.evaluate("""() => {
-                        const sc = document.querySelector('#_list_scroll_container, .Ryr1F, main') || document.scrollingElement;
-                        if (sc) sc.scrollTop = sc.scrollHeight;
-                        window.scrollTo(0, document.body.scrollHeight);
-                    }""")
-                    page.wait_for_timeout(450)
-                    if len(collected) == last_cnt:
-                        stale += 1
-                        if stale >= 2:
-                            break
-                    else:
-                        stale = 0
-                        last_cnt = len(collected)
-            finally:
-                br.close()
+                    except Exception:
+                        continue
+                if not br:
+                    return []
+                try:
+                    ctx = br.new_context(user_agent=MOBILE_UA, viewport={"width": 412, "height": 915}, locale="ko-KR")
+                    ctx.add_init_script(INIT_SCRIPT)
+                    page = ctx.new_page()
+                    _run_on_page(page)
+                finally:
+                    br.close()
     except Exception:
         return collected
     return collected[:depth]
+
+
+def find_search_section_urls(keyword: str, ext_page) -> dict[str, str]:
+    """m.search.naver.com 검색 결과에서 플레이스 더보기 URL과 실시간예약 더보기 URL을 함께 찾는다."""
+    import urllib.parse
+    out = {"place_url": "", "booking_url": ""}
+    if ext_page is None:
+        return out
+    q = urllib.parse.quote(keyword)
+    search_url = f"https://m.search.naver.com/search.naver?query={q}"
+    try:
+        ext_page.goto(search_url, wait_until="domcontentloaded", timeout=15000)
+        for _ in range(10):
+            ext_page.wait_for_timeout(400)
+            res = ext_page.evaluate("""() => {
+                const links = Array.from(document.querySelectorAll('a[href]')).map(a => ({
+                    href: a.getAttribute('href') || '',
+                    txt: (a.textContent || '').trim()
+                }));
+                const b = links.find(x => x.href.includes('place.naver.com/accommodation/list') && (x.href.includes('npay=true') || x.href.includes('booking') || x.txt.includes('더보기')));
+                const p = links.find(x => (x.href.includes('place.naver.com/place/list') || x.href.includes('place.naver.com/restaurant/list') || x.href.includes('place.naver.com/accommodation/list')) && !x.href.includes('npay=true') && x.txt.includes('더보기'));
+                return { place_url: p ? p.href : '', booking_url: b ? b.href : '' };
+            }""")
+            if res and (res.get("place_url") or res.get("booking_url")):
+                out["place_url"] = res.get("place_url") or ""
+                out["booking_url"] = res.get("booking_url") or ""
+                break
+    except Exception:
+        pass
+    return out
 
 
 def _norm_place_name(s: str) -> str:
@@ -1198,7 +1260,7 @@ def _norm_place_name(s: str) -> str:
     return re.sub(r"[\s·\-_()\[\]]+", "", (s or "").strip()).lower()
 
 
-def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150, target_name: str = "", ext_page=None) -> tuple[int | None, list[dict]]:
+def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150, target_name: str = "", ext_page=None, preloaded_url: str = "") -> tuple[int | None, list[dict]]:
     """네이버 모바일 검색의 '펜션 실시간 예약' 섹션 기준 실제 실시간예약 순위와 상위 15곳을 구한다(광고 제외)."""
     import urllib.parse
 
@@ -1257,79 +1319,82 @@ def scroll_booking_rank(keyword: str, target_pid: str, depth: int = 150, target_
         return False
 
     def _run_on_page(page):
-        page.goto(search_url, wait_until="domcontentloaded", timeout=15000)
-        res_nav = None
-        for _ in range(10):
-            page.wait_for_timeout(450)
-            res_nav = page.evaluate("""() => {
-                // 1) 페이지 내 실시간예약 accommodation/list 직행 링크 우선 탐색
-                const direct = Array.from(document.querySelectorAll('a[href]')).find(a => {
-                    const hf = a.getAttribute('href') || '';
-                    return hf.includes('place.naver.com/accommodation/list') && (hf.includes('npay=true') || hf.includes('booking') || (a.textContent || '').includes('더보기'));
-                });
-                if (direct) return { step: 'url', url: direct.getAttribute('href') };
-
-                const hs = Array.from(document.querySelectorAll('h2, h3, strong'));
-                const h = hs.find(x => (x.textContent || '').includes('실시간 예약'));
-                if (!h) return { step: 'none' };
-                const sec = h.closest('.place_section, section') || h.parentElement;
-                if (sec) {
-                    const aList = Array.from(sec.querySelectorAll('a[href]')).find(a => {
-                        const hf = a.getAttribute('href') || '';
-                        return hf.includes('place.naver.com/accommodation/list') || hf.includes('place.naver.com/place/list');
-                    });
-                    if (aList) return { step: 'url', url: aList.getAttribute('href') };
-                }
-                let root = h.parentElement;
-                for (let i = 0; i < 12 && root; i++) {
-                    const els = Array.from(root.querySelectorAll('button, a'));
-                    const exp = els.find(b => (b.textContent || '').trim() === '펼쳐서 더보기');
-                    if (exp) { exp.click(); return { step: 'expanded' }; }
-                    const more = els.find(b => {
-                        const t = (b.textContent || '').trim();
-                        return t.endsWith('더보기') && t !== '펼쳐서 더보기';
-                    });
-                    if (more) { more.click(); return { step: 'more' }; }
-                    root = root.parentElement;
-                }
-                return { step: 'sec_only' };
-            }""")
-            if res_nav and res_nav.get("step") != "none":
-                break
-
-        step = (res_nav or {}).get("step") or "none"
-        if step == "none":
-            return
-
-        if step == "url" and res_nav.get("url"):
-            page.goto(res_nav["url"], wait_until="domcontentloaded", timeout=15000)
+        if preloaded_url:
+            page.goto(preloaded_url, wait_until="domcontentloaded", timeout=15000)
             page.wait_for_timeout(1500)
         else:
-            if step == "expanded":
-                page.wait_for_timeout(900)
-                step = page.evaluate("""() => {
-                    const hs = Array.from(document.querySelectorAll('h2, h3'));
+            page.goto(search_url, wait_until="domcontentloaded", timeout=15000)
+            res_nav = None
+            for _ in range(10):
+                page.wait_for_timeout(450)
+                res_nav = page.evaluate("""() => {
+                    const direct = Array.from(document.querySelectorAll('a[href]')).find(a => {
+                        const hf = a.getAttribute('href') || '';
+                        return hf.includes('place.naver.com/accommodation/list') && (hf.includes('npay=true') || hf.includes('booking') || (a.textContent || '').includes('더보기'));
+                    });
+                    if (direct) return { step: 'url', url: direct.getAttribute('href') };
+
+                    const hs = Array.from(document.querySelectorAll('h2, h3, strong'));
                     const h = hs.find(x => (x.textContent || '').includes('실시간 예약'));
-                    if (!h) return 'sec_only';
+                    if (!h) return { step: 'none' };
+                    const sec = h.closest('.place_section, section') || h.parentElement;
+                    if (sec) {
+                        const aList = Array.from(sec.querySelectorAll('a[href]')).find(a => {
+                            const hf = a.getAttribute('href') || '';
+                            return hf.includes('place.naver.com/accommodation/list') || hf.includes('place.naver.com/place/list');
+                        });
+                        if (aList) return { step: 'url', url: aList.getAttribute('href') };
+                    }
                     let root = h.parentElement;
                     for (let i = 0; i < 12 && root; i++) {
                         const els = Array.from(root.querySelectorAll('button, a'));
+                        const exp = els.find(b => (b.textContent || '').trim() === '펼쳐서 더보기');
+                        if (exp) { exp.click(); return { step: 'expanded' }; }
                         const more = els.find(b => {
                             const t = (b.textContent || '').trim();
                             return t.endsWith('더보기') && t !== '펼쳐서 더보기';
                         });
-                        if (more) { more.click(); return 'more'; }
+                        if (more) { more.click(); return { step: 'more' }; }
                         root = root.parentElement;
                     }
-                    return 'sec_only';
+                    return { step: 'sec_only' };
                 }""")
+                if res_nav and res_nav.get("step") != "none":
+                    break
 
-            if step == "more":
-                for _ in range(30):
-                    if "place.naver.com" in page.url:
-                        break
-                    page.wait_for_timeout(200)
-                page.wait_for_timeout(1400)
+            step = (res_nav or {}).get("step") or "none"
+            if step == "none":
+                return
+
+            if step == "url" and res_nav.get("url"):
+                page.goto(res_nav["url"], wait_until="domcontentloaded", timeout=15000)
+                page.wait_for_timeout(1500)
+            else:
+                if step == "expanded":
+                    page.wait_for_timeout(900)
+                    step = page.evaluate("""() => {
+                        const hs = Array.from(document.querySelectorAll('h2, h3'));
+                        const h = hs.find(x => (x.textContent || '').includes('실시간 예약'));
+                        if (!h) return 'sec_only';
+                        let root = h.parentElement;
+                        for (let i = 0; i < 12 && root; i++) {
+                            const els = Array.from(root.querySelectorAll('button, a'));
+                            const more = els.find(b => {
+                                const t = (b.textContent || '').trim();
+                                return t.endsWith('더보기') && t !== '펼쳐서 더보기';
+                            });
+                            if (more) { more.click(); return 'more'; }
+                            root = root.parentElement;
+                        }
+                        return 'sec_only';
+                    }""")
+
+                if step == "more":
+                    for _ in range(30):
+                        if "place.naver.com" in page.url:
+                            break
+                        page.wait_for_timeout(200)
+                    page.wait_for_timeout(1400)
 
         def _collect_all_frames():
             for fr in page.frames:
