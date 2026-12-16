@@ -31,6 +31,7 @@
       <button type="button" data-tab="send">발송 센터</button>
       <button type="button" data-tab="fee">수수료 리포트</button>
       <button type="button" data-tab="contract">계약서</button>
+      <button type="button" data-tab="setup">플레이스 세팅</button>
     </nav>
 
     <div class="top-right">
@@ -976,6 +977,46 @@
       </div>
     </section>
 
+    <!-- ═══════════════════════════════ 플레이스 세팅 -->
+    <section class="page hidden" id="page-setup">
+      <div class="su-layout">
+        <aside class="card su-side">
+          <h3 style="margin-top:0">⚡ 스마트플레이스 자동 세팅</h3>
+          <p class="fine">진단리포트나 업체명·플레이스 링크를 넣으면 네이버·카카오·구글·타 숙박 플랫폼(야놀자/여기어때 등) 공개 정보를 모아 세팅안을 만들고 Chrome 확장프로그램으로 바로 입력합니다.</p>
+
+          <label class="stack">업체명 또는 네이버 플레이스 링크
+            <input id="suTargetInput" placeholder="예: 코코펜션 또는 https://m.place.naver.com/...">
+          </label>
+          <label class="stack">최근 진단 리포트 불러오기 (선택)
+            <select id="suDiagSelect"><option value="">-- 최근 진단 리포트에서 불러오기 --</option></select>
+          </label>
+          <label class="stack">저장된 세팅안 다시 열기
+            <select id="suHistorySelect"><option value="">-- 저장된 세팅안 불러오기 --</option></select>
+          </label>
+
+          <div class="su-chk-title">세팅할 항목 선택 (체크박스)</div>
+          <div class="su-chk-grid" id="suCheckboxes"></div>
+
+          <label class="stack">업체 추가 정보 · 요청사항 (선택)
+            <textarea id="suExtraInput" rows="4" placeholder="예: 바베큐 숯불 2만원, 성수기 7/15~8/20, 쿠폰은 평일 1만원 할인, 자쿠지 무료 등"></textarea>
+          </label>
+
+          <button type="button" class="primary" id="suRunBtn" style="width:100%;margin-top:8px">🚀 정보 수집 + 세팅안 자동 생성</button>
+          <pre class="su-log" id="suLogBox">대기 중…</pre>
+
+          <div class="su-ext-box">
+            <b>🧩 Chrome 확장프로그램 연결 (1회만 설치)</b>
+            <p class="fine" style="margin:4px 0 8px">Chrome 주소창에 <code>chrome://extensions</code> 열기 → 우측 상단 <b>개발자 모드</b> 켜기 → <b>압축해제된 확장 프로그램을 로드</b> → 아래 버튼으로 열린 <code>extension</code> 폴더 선택</p>
+            <button type="button" class="ghost small" id="suOpenExtBtn">📁 확장프로그램 폴더 열기</button>
+          </div>
+        </aside>
+
+        <div class="su-main" id="suPlanHost">
+          <div class="empty-box">왼쪽에서 업체명·플레이스 링크(또는 진단리포트)를 넣고 <b>정보 수집 + 세팅안 생성</b>을 눌러 주세요.</div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- ═══════════════ 업체 드로어 -->
@@ -1266,6 +1307,7 @@
 <script src="rank.js"></script>
 <script src="send.js"></script>
 <script src="fee.js?v=3290"></script>
+<script src="setup.js?v=32123"></script>
 <script src="scratchpad.js"></script>
 <script src="settings.js"></script>
 </body>

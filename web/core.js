@@ -72,7 +72,7 @@
   App.register = function (name, page) { App.state.pages[name] = page; };
 
   App.go = function (tab) {
-    const pages = ['home', 'calendar', 'secretary', 'diagnosis', 'care', 'weekly', 'rank', 'send', 'fee', 'contract'];
+    const pages = ['home', 'calendar', 'secretary', 'diagnosis', 'care', 'weekly', 'rank', 'send', 'fee', 'contract', 'setup'];
     if (!pages.includes(tab)) tab = 'home';
     if (App.state.drawerKey) {
       if (tab !== 'home') {

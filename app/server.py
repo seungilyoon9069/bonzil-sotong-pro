@@ -20,7 +20,7 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import briefing, clients as client_parser, config, contract, diag, kakao, live, llm, memo, rank_tracker, reply, scratchpad, studio, updater, weekly_check
+from . import briefing, clients as client_parser, config, contract, diag, kakao, live, llm, memo, place_setup, rank_tracker, reply, scratchpad, studio, updater, weekly_check
 from .util import now
 
 PORT_DEFAULT = 3458
@@ -117,6 +117,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
@@ -360,6 +361,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/weekly/list":
             self._json({"ok": True, "items": weekly_check.list_items()})
+            return
+        if path == "/api/setup/latest":
+            self._json({"ok": True, "record": place_setup.get_latest()})
+            return
+        if path == "/api/setup/list":
+            self._json({
+                "ok": True,
+                "items": place_setup.list_setups(),
+                "diag_sources": diag.recent_reports(20),
+            })
             return
         self._err("없는 주소입니다.", 404)
 
@@ -834,6 +845,24 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/rank/delete":
             ok = rank_tracker.delete_tracked(body.get("pid") or "")
             self._json({"ok": ok})
+            return
+        if path == "/api/setup/start":
+            job = place_setup.start_setup_job(body)
+            self._json({"ok": True, "job": job["id"]})
+            return
+        if path == "/api/setup/save":
+            rec = place_setup.save_setup(body)
+            self._json({"ok": True, "record": rec})
+            return
+        if path == "/api/setup/open-ext":
+            ext_dir = config.ROOT / "extension"
+            ext_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                if hasattr(os, "startfile"):
+                    os.startfile(str(ext_dir))
+            except Exception:
+                pass
+            self._json({"ok": True, "path": str(ext_dir)})
             return
         if path == "/api/diag/demo":
             job = diag.start_demo()

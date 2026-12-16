@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "소통달력 PRO · 플레이스 자동 세팅",
+  "version": "1.0.0",
+  "description": "소통달력 PRO에서 만든 숙박업 스마트플레이스 세팅안을 열린 네이버 스마트플레이스 화면에 자동 입력합니다.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:3458/*",
+    "http://localhost:3458/*",
+    "https://new.smartplace.naver.com/*",
+    "https://partner.booking.naver.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "플레이스 자동 세팅"
+  }
+}
