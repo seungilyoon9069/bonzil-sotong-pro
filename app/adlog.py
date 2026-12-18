@@ -101,3 +101,36 @@ def get_keyword_detail(api_no: int | str, page: int = 1) -> list[dict]:
     obj = _post(f"{BASE_URL}/getKeywordListDetail.php", {"api_no": int(api_no), "page": int(page)})
     items = obj.get("items") or []
     return items if isinstance(items, list) else []
+
+
+def list_keyword_rows(keyword: str = "", keyword2: str = "", max_pages: int = 5) -> list[dict]:
+    """getKeywordList 를 페이지별로 이어 받아 모두 돌려준다(1페이지 50개)."""
+    out: list[dict] = []
+    for pg in range(1, max(1, int(max_pages)) + 1):
+        rows = get_keyword_list(page=pg, keyword=keyword, keyword2=keyword2)
+        if not rows:
+            break
+        out.extend(rows)
+        if len(rows) < 50:
+            break
+    return out
+
+
+def latest_detail(api_no: int | str) -> dict:
+    """키워드의 가장 최근 순위 상세 1건(rank_date·rank_num·리뷰수·검색량·N1~N3·업체수).
+
+    아직 집계 전(에러 2001)이면 빈 dict. 그 밖의 API 오류는 그대로 올린다.
+    """
+    try:
+        items = get_keyword_detail(api_no, page=1)
+    except AdlogError as e:
+        if "(2001)" in str(e):
+            return {}
+        raise
+    if not items:
+        return {}
+    try:
+        items = sorted(items, key=lambda d: str(d.get("rank_date") or ""), reverse=True)
+    except Exception:
+        pass
+    return items[0] if isinstance(items[0], dict) else {}

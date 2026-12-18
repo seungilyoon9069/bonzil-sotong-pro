@@ -191,13 +191,17 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
 
     # 경쟁사 표 (수집값으로 자동 구성)
     comps = comp.get("top") or []
+    adlog_rank = comp.get("source") == "adlog"
     headers = [name] + [_name_of(c) for c in comps[:3]]
     while len(headers) < 4:
-        headers.append("")
+        headers.append("" if comps else "—")
     crows = []
 
     def row(label, vals):
-        crows.append({"label": label, "values": vals})
+        vals = list(vals or [])
+        while len(vals) < 4:      # 경쟁사 미수집(빈 칸·안전 모드)일 때도 4열을 맞춘다
+            vals.append("—")
+        crows.append({"label": label, "values": vals[:4]})
 
     lodging = is_lodging(place)
     cat_t = place.get("category") or ("펜션" if lodging else "업체")
@@ -213,11 +217,15 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
     row("위치", [loc_t] + loc_c)
 
     target_rank = comp.get("rank_of_target")
-    rank_t = _rank_text(target_rank, depth, keyword)
+    if adlog_rank:
+        rank_t = (f"'{keyword}' {target_rank}위 (애드로그 기준)" if target_rank
+                  else f"'{keyword}' 순위 미집계 (애드로그 기준)")
+    else:
+        rank_t = _rank_text(target_rank, depth, keyword)
     rank_c = []
     for c in comps[:3]:
         rk = c.get("rank")
-        rank_c.append(f"{rk}위" if rk else f"~~상위 {depth}곳 밖~~")
+        rank_c.append(f"{rk}위" if rk else ("~~미집계~~" if adlog_rank else f"~~상위 {depth}곳 밖~~"))
     row("검색 순위", [rank_t] + rank_c)
 
     area_exp = comp.get("area_exposure") or []
@@ -244,11 +252,28 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
     row("쿠폰", [f"{place.get('coupon_count')}개" if place.get("coupon_count") else "__0개__"] + [("있음" if c.get("coupon") else "__없음__") for c in comps[:3]])
 
     comp_block = r.get("competitors") or {}
-    note = comp_block.get("note") or r.get("competitor_note") or (
-        f"같은 검색어로 상위 {depth}곳을 세어 보면, 0507 안심번호를 쓰는 곳 {market.get('with_0507', 0)}곳, "
-        f"톡톡을 연결한 곳 {market.get('with_talktalk', 0)}곳, 쿠폰을 발행한 곳 {market.get('with_coupon', 0)}곳, "
-        f"네이버 예약을 받는 곳 {market.get('with_booking', 0)}곳입니다. 방문자 리뷰 중간값은 {market.get('median_reviews', 0)}건입니다."
-    )
+    if comp_block.get("note") or r.get("competitor_note") or comp.get("note"):
+        note = comp_block.get("note") or r.get("competitor_note") or comp.get("note")
+    elif adlog_rank or "with_0507" not in market:
+        # 안전 모드: 애드로그 API는 상위 업체 분포 통계를 주지 않는다 — 0곳이라고 쓰지 않는다.
+        has_adlog_data = any((e or {}).get("source") == "adlog"
+                             for e in (comp.get("area_exposure") or []) if isinstance(e, dict))
+        pc = to_int(market.get("place_count"))
+        if has_adlog_data:
+            note = (f"이번 수집은 애드로그 API로 '{keyword}' 키워드 순위·검색량"
+                    + (f"과 플레이스 업체 수({fmt_int(pc)}곳)" if pc else "") + "을 확인했습니다. "
+                    "상위 업체 분포 통계(안심번호·톡톡·쿠폰·예약 비율, 방문자 리뷰 중간값)는 "
+                    "이번 수집에서 확인하지 않았습니다.")
+        else:
+            note = ("이번 수집에서는 키워드 순위·검색량을 확인하지 못했습니다(애드로그 API Key 미설정 또는 조회 실패). "
+                    "설정 → 애드로그 API Key를 입력하면 다음 진단부터 순위가 채워집니다. "
+                    "상위 업체 분포 통계도 이번 수집에는 없습니다.")
+    else:
+        note = (
+            f"같은 검색어로 상위 {depth}곳을 세어 보면, 0507 안심번호를 쓰는 곳 {market.get('with_0507', 0)}곳, "
+            f"톡톡을 연결한 곳 {market.get('with_talktalk', 0)}곳, 쿠폰을 발행한 곳 {market.get('with_coupon', 0)}곳, "
+            f"네이버 예약을 받는 곳 {market.get('with_booking', 0)}곳입니다. 방문자 리뷰 중간값은 {market.get('median_reviews', 0)}건입니다."
+        )
 
     # 지도 채널 표
     map_rows = []
@@ -438,6 +463,7 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
             "monthly_volume": e.get("monthly_volume") or 0,
             "rank": e.get("rank"),
             "booking_rank": e.get("booking_rank"),
+            "source": e.get("source") or "",
         })
 
     # 9쪽 블로그탭 노출 — 예전 진단 JSON에는 blog_exposure가 없을 수 있으므로 0건으로 처리한다.
@@ -525,7 +551,11 @@ def normalize(report: dict | None, facts: dict, settings: dict) -> dict:
             "next_line": r.get("next_line") or "다음 장에서 같은 권역의 경쟁 업체와 지도 채널 상태를 같은 기준으로 확인합니다.",
         },
         "compare": {
-            "lead": r.get("compare_lead") or f"같은 권역에서 '{keyword}' 검색 상위에 오른 곳과 같은 날 같은 기준으로 확인했습니다.",
+            "lead": r.get("compare_lead") or (
+                f"같은 권역에서 '{keyword}' 검색 상위에 오른 곳과 같은 날 같은 기준으로 확인했습니다."
+                if comps else
+                f"'{keyword}' 기준 애드로그 순위와 지도 채널 상태를 같은 날 확인했습니다."
+            ),
             "headers": headers,
             "rows": crows,
             "note": note,
@@ -1072,7 +1102,14 @@ def page_keywords(d):
         vol = e.get("monthly_volume") or 0
         vol_t = f"{fmt_int(vol)}건" if vol else "-"
         rk = e.get("rank")
-        rk_t = (f"<b>{rk}위</b>" if rk and rk <= 100 else '<span class="muted">100위 밖</span>')
+        if rk:
+            rk_t = f"<b>{rk}위</b>" if rk <= 100 else f'<span class="muted">{rk}위</span>'
+        elif e.get("source") == "adlog":
+            rk_t = '<span class="muted">미집계</span>'
+        elif e.get("source") == "none":
+            rk_t = '<span class="muted">미확인</span>'
+        else:
+            rk_t = '<span class="muted">100위 밖</span>'
         brk = e.get("booking_rank")
         brk_t = (f'<b style="color:#0F766E">{brk}위</b>' if brk else '<span class="muted">-</span>')
         rows += (f"<tr><td class='b'>{kw}</td><td>{vol_t}</td>"
@@ -1082,9 +1119,13 @@ def page_keywords(d):
                 "순위 추적에서 키워드를 추가하면 다음 진단부터 함께 반영됩니다.</td></tr>")
     stats = ""
     if kws:
+        checked = any(e.get("source") in ("adlog", "") for e in kws) and any(e.get("rank") for e in kws)
+        has_brk = any(e.get("booking_rank") for e in kws) or not any(e.get("source") in ("adlog", "none") for e in kws)
         cards = [("확인한 키워드", f"{len(kws)}개", "지역+특징 조합"),
-                 ("플레이스 100위 안", f"{in100}개", f"100위 밖 {len(kws) - in100}개"),
-                 ("실시간예약 20위 안", f"{book20}개", "네이버 예약 노출")]
+                 ("플레이스 100위 안", f"{in100}개" if checked else "-",
+                  f"100위 밖·미집계 {len(kws) - in100}개" if checked else "애드로그 미확인"),
+                 ("실시간예약 20위 안", f"{book20}개" if has_brk else "-",
+                  "네이버 예약 노출" if has_brk else "이번 수집 미확인")]
         cells = "".join(
             f'<div style="flex:1;border:0.5pt solid #E1E6ED;border-radius:2mm;padding:3mm 3.6mm;background:#FBFCFD;">'
             f'<div style="font-size:7.8pt;color:#6B7686;font-weight:600;">{esc(t)}</div>'

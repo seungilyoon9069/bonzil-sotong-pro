@@ -177,10 +177,12 @@ def facts_digest(facts: dict) -> dict:
         },
         "경쟁": {
             "검색어": comp.get("keyword"),
-            "우리순위": comp.get("rank_of_target") or "상위 밖",
+            "우리순위": comp.get("rank_of_target") or ("미집계" if comp.get("source") == "adlog" else "상위 밖"),
+            "순위출처": comp.get("source") or "",
             "주변키워드_노출": comp.get("area_exposure") or [],
-            "상위100곳_통계": f.get("market"),
-            "비교대상": comp.get("top"),
+            "검색통계": f.get("market"),
+            "비교대상": comp.get("top") or [],
+            "비교대상_비고": comp.get("note") or "",
         },
         "카카오맵": f.get("kakao"),
         "구글지도": f.get("google"),
@@ -227,10 +229,21 @@ def site_digest(site: dict) -> dict:
 
 
 def build_prompt(facts: dict, settings: dict) -> str:
+    facts = facts or {}
     digest = json.dumps(facts_digest(facts), ensure_ascii=False, indent=1)
     place = facts.get("place") or {}
     name = place.get("name") or "진단 대상"
     author = f"{settings.get('company','')} {settings.get('author_name','')} {settings.get('author_title','')}".strip()
+    # 안전 모드(애드로그 수집)에는 상위 업체 분포 통계가 없다 — AI 가 '상위 100곳 통계'를 지어내지 않게 문구를 바꾼다.
+    schema = SCHEMA
+    comp_f = facts.get("competitors") or {}
+    market_f = facts.get("market") or {}
+    if comp_f.get("source") == "adlog" or "with_0507" not in market_f:
+        schema = SCHEMA.replace(
+            '"competitor_note": "3쪽 표 아래 파란 박스 2~3문장. 상위 100곳 통계와 이 업체를 비교"',
+            '"competitor_note": "3쪽 표 아래 파란 박스 2~3문장. 애드로그 API 기준 키워드 순위·주변 키워드 노출·비교대상에 적힌 사실만으로 설명. 수집되지 않은 상위 업체 분포 통계(안심번호·톡톡·쿠폰·예약 비율, 방문자 리뷰 중간값)는 지어내지 말 것"')
+        if "비교대상" in digest:
+            digest = digest.replace('"비교대상": []', '"비교대상": "이번 수집에서 경쟁사 비교자료 없음(비교대상_비고 참고)"')
     industry_note = ""
     if not is_lodging(place):
         cat = place.get("category") or "일반 업종"
@@ -251,7 +264,7 @@ def build_prompt(facts: dict, settings: dict) -> str:
 
 {RULES}
 
-{SCHEMA}
+{schema}
 """
 
 

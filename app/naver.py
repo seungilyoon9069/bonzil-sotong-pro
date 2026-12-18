@@ -141,11 +141,21 @@ def _first(d: dict, *names, default=None):
 
 # ---------------------------------------------------------------- 플레이스 상세
 def fetch_place_facts(pid: str, ptype: str) -> dict:
+    """플레이스 정보를 HTTP로 읽어 해석한다(브라우저를 못 쓸 때만 쓰는 보조 경로)."""
     url = f"https://m.place.naver.com/{ptype}/{pid}/home"
     try:
         _, html = net.fetch_text(url, timeout=25)
     except net.FetchError as e:
         raise PlaceError(f"플레이스 정보를 불러오지 못했습니다. ({e})") from e
+    return parse_place_facts(html, pid, ptype)
+
+
+def parse_place_facts(html: str, pid: str, ptype: str, news: list[dict] | None = None) -> dict:
+    """이미 받은 플레이스 홈 HTML(브라우저 화면 포함)을 공개 정보 dict로 바꾼다.
+
+    news 를 넘기면 소식(feed) 페이지를 따로 열지 않는다. None 이면 기존처럼 HTTP로 읽는다.
+    """
+    url = f"https://m.place.naver.com/{ptype}/{pid}/home"
     apollo = apollo_of(html)
     pd = _place_detail(apollo)
     if not pd:
@@ -202,7 +212,8 @@ def fetch_place_facts(pid: str, ptype: str) -> dict:
             "room_total": booking.get("roomTotal", len(rooms)),
         }
 
-    news = fetch_news(pid, ptype)
+    if news is None:
+        news = fetch_news(pid, ptype)
     desc, desc_phone = redact_phones(_first(pd, "description", default="") or "")
     news_phone = False
     for n in news:
@@ -287,6 +298,10 @@ def fetch_news(pid: str, ptype: str, limit: int = 6) -> list[dict]:
         _, html = net.fetch_text(url, timeout=20)
     except net.FetchError:
         return []
+    return parse_news(html, limit)
+
+
+def parse_news(html: str, limit: int = 6) -> list[dict]:
     apollo = apollo_of(html)
     out = []
     for k, v in apollo.items():
@@ -444,6 +459,12 @@ def competitor_detail(item: dict) -> dict:
     except PlaceError:
         base["detail_ok"] = False
         return base
+    return competitor_from_facts(base, facts)
+
+
+def competitor_from_facts(base: dict, facts: dict) -> dict:
+    """경쟁사 기본 dict에 플레이스 상세(fetch_place_facts 결과)를 합친다."""
+    base = dict(base or {})
     desc = (facts.get("description") or "").strip()
     first_line = ""
     for line in desc.splitlines():
