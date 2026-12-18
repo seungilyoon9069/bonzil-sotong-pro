@@ -76,8 +76,7 @@ def build_prompt(facts: dict, settings: dict) -> str:
     for e in exp[:12]:
         kw = e.get("keyword") or ""
         vol = e.get("monthly_volume") or 0
-        rk = (f"{e['rank']}위" if e.get("rank") else
-              ("미집계" if e.get("source") == "adlog" else ("미확인" if e.get("source") == "none" else "100위 밖")))
+        rk = f"{e['rank']}위" if e.get("rank") else "100위 밖"
         brk = f"{e['booking_rank']}위" if e.get("booking_rank") else "-"
         exp_lines.append(f"- {kw}: 월간검색 {vol}건 / 플레이스 {rk} / 실시간예약 {brk}")
 
@@ -488,29 +487,18 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
 
     # 3쪽 키워드 노출 · 월간 검색량
     exp = ((facts.get("competitors") or {}).get("area_exposure") or [])
-    # 애드로그 전환 수집은 실시간예약 탭 순위를 제공하지 않는다(booking_rank_available=False) → '순위권 밖'이라고 쓰지 않는다.
-    has_brk_data = (facts.get("competitors") or {}).get("booking_rank_available", True)
     kw_rows = ""
     for e in exp[:14]:
         kw = template.esc(e.get("keyword") or "")
         vol = e.get("monthly_volume") or 0
         vol_t = f"{fmt_int(vol)}건" if vol else "-"
         rk = e.get("rank")
-        if rk:
-            rk_t = f"<b style='color:#0f766e'>{rk}위</b>" if rk <= 20 else f"<b>{rk}위</b>"
-        elif e.get("source") == "adlog":
-            rk_t = "<span class='muted'>미집계</span>"
-        elif e.get("source") == "none":
-            rk_t = "<span class='muted'>미확인</span>"
-        else:
-            rk_t = "<span class='muted'>-</span>"
+        rk_t = f"<b style='color:#0f766e'>{rk}위</b>" if rk and rk <= 20 else (f"<b>{rk}위</b>" if rk else "<span class='muted'>-</span>")
         brk = e.get("booking_rank")
         if not has_bk:
             brk_t = "<span class='muted'>미사용</span>"
         elif brk:
             brk_t = f"<b style='color:#0f766e'>{brk}위</b>" if brk <= 20 else f"<b>{brk}위</b>"
-        elif not has_brk_data:
-            brk_t = "<span class='muted'>미확인</span>"
         else:
             brk_t = "<span class='muted'>순위권 밖</span>"
         kw_rows += f"<tr><td class='b'>{kw}</td><td>{vol_t}</td><td>{rk_t}</td><td>{brk_t}</td></tr>"
@@ -525,8 +513,6 @@ def build_pages(facts: dict, report: dict, settings: dict) -> list[str]:
             best = min(ranked, key=lambda e: e.get("booking_rank") or 9999)
             bk_note = (f"실시간 예약 탭에서는 '{best.get('keyword') or ''}' 기준 "
                        f"{best.get('booking_rank')}위에 노출되고 있습니다.")
-        elif not has_brk_data:
-            bk_note = "실시간 예약 탭 순위는 이번 수집에서 확인하지 않았습니다(애드로그 API는 플레이스 순위만 제공)."
         else:
             bk_note = ("실시간 예약 탭 노출은 아직 순위권 밖입니다. 객실·요금 정보를 채우면 함께 올라갈 수 있습니다."
                        if is_lodging(p) else

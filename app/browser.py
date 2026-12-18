@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import random
 import re
 import shutil
 import subprocess
@@ -353,14 +352,8 @@ def capabilities() -> dict:
 class BrowserSession:
     """한 번 띄워 여러 페이지를 캡처하고, 끝나면 닫는다."""
 
-    def __init__(self, log=print, human_delay: bool = False,
-                 delay_range: tuple[float, float] = (2.0, 4.5)):
+    def __init__(self, log=print):
         self.log = log
-        # 사람 속도 모드: 화면을 연달아 열기 전에 2.0~4.5초 무작위로 쉰다.
-        # (수집기 collector 는 이 모드를 켜고 한 건씩 여닫는다)
-        self.human_delay = bool(human_delay)
-        self.delay_range = delay_range
-        self._nav_count = 0
         self.pw = None
         self.browser = None
         self.context = None
@@ -438,18 +431,6 @@ class BrowserSession:
         self._desktop_ua = desk_ua
 
     # ------------------------------------------------------------ 공통 대기
-    def _pace(self) -> None:
-        """다음 페이지를 열기 전에 사람처럼 2.0~4.5초 무작위로 쉰다(첫 화면은 바로 연다)."""
-        if self.human_delay and self._nav_count > 0:
-            lo, hi = self.delay_range
-            wait = random.uniform(float(lo), float(hi))
-            self.log(f"   ⋅ 사람 속도 대기 {wait:.1f}초")
-            try:
-                time.sleep(wait)
-            except Exception:
-                pass
-        self._nav_count += 1
-
     @staticmethod
     def _js_text_len(n: int) -> str:
         """본문 글자가 n자 이상이면 준비된 것으로 본다."""
@@ -525,7 +506,6 @@ class BrowserSession:
     def _open(self, page, url: str, *, wait_selector: str = "", wait_js: str = "",
               timeout_ms: int = 4500, settle_ms: int = 300, images_ms: int = 1500) -> bool:
         """페이지를 열고 핵심 요소가 뜰 때까지만 기다린다. 이미지 로딩은 짧게만 양보한다."""
-        self._pace()
         page.goto(url, wait_until="domcontentloaded", timeout=45000)
         ready = self._wait_core(page, selector=wait_selector, js=wait_js,
                                 timeout_ms=timeout_ms, settle_ms=0)
@@ -713,7 +693,6 @@ class BrowserSession:
         if page is None:
             return [], f"{label} 화면 없음"
         try:
-            self._pace()
             page.goto(url, wait_until="domcontentloaded", timeout=45000)
         except Exception as e:
             return [], f"{label} 화면 열기 실패({type(e).__name__})"
@@ -799,12 +778,16 @@ class BrowserSession:
         official = {b for b in (_clean_blog_id(x).lower() for x in (official_blog_ids or [])) if b}
         hints = [str(h) for h in (address_hints or []) if str(h or "").strip()]
 
-        # 쿠키 없는 HTTP로 search.naver.com 을 직접 부르지 않는다.
-        # 실제 Chrome 화면으로 검색 결과를 열고, 연달아 열 때는 _pace 가 랜덤 대기를 넣는다.
-        items, page, label = self._blog_tab_items(query, limit=limit)
-        if not items and "제한" in (label or ""):
-            items, page, label = self._blog_tab_items(query, limit=limit)  # 막힌 경우 한 번만 더(_pace가 쉼)
-        result["page"] = label
+        items, label = self.blog_items_http(query, limit=limit)
+        page = None
+        if items:
+            result["page"] = f"HTTP {label}"
+        else:
+            items, page, label = self._blog_tab_items(query, limit=limit)
+            if not items and "제한" in (label or ""):
+                time.sleep(1.5)          # 잠깐 막힌 경우 한 번만 더
+                items, page, label = self._blog_tab_items(query, limit=limit)
+            result["page"] = label
         result["note"] = "" if items else (label or "블로그탭 목록을 읽지 못했습니다")
         if not items:
             return result
@@ -936,32 +919,6 @@ class BrowserSession:
         result["note"] = note
         result["rank"] = best.get("rank") or result["rank"]
         return result
-
-    def html(self, url: str, *, mobile: bool = True, wait_ms: int = 3000,
-             wait_selector: str = "", wait_js: str = "", settle_ms: int = 250,
-             wait_timeout_ms: int = 8000, images_ms: int = 1200) -> str:
-        """한 페이지를 실제 Chrome으로 열고 지금 화면의 HTML을 돌려준다(플레이스 상세 파싱용)."""
-        final, html = self.url_and_html(url, mobile=mobile, wait_ms=wait_ms, wait_selector=wait_selector,
-                                        wait_js=wait_js, settle_ms=settle_ms,
-                                        wait_timeout_ms=wait_timeout_ms, images_ms=images_ms)
-        return html
-
-    def url_and_html(self, url: str, *, mobile: bool = True, wait_ms: int = 3000,
-                     wait_selector: str = "", wait_js: str = "", settle_ms: int = 250,
-                     wait_timeout_ms: int = 8000, images_ms: int = 1200) -> tuple[str, str]:
-        """페이지를 열어 (최종 주소, HTML)을 돌려준다."""
-        if not self.ok:
-            return "", ""
-        page = self.page if mobile else self.desktop
-        try:
-            ready = self._open(page, url, wait_selector=wait_selector, wait_js=wait_js,
-                               timeout_ms=wait_timeout_ms, images_ms=images_ms, settle_ms=settle_ms)
-            if not ready and wait_ms:
-                page.wait_for_timeout(min(int(wait_ms), 1500))
-            return page.url, page.content()
-        except Exception as e:
-            self.log(f"화면 HTML 읽기 실패 · {url} · {type(e).__name__}")
-            return "", ""
 
     def text(self, url: str, *, mobile: bool = False, wait_ms: int = 3500, click_text: str = "",
              wait_selector: str = "", wait_js: str = "", settle_ms: int = 300,
