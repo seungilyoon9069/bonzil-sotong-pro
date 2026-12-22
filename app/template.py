@@ -972,6 +972,65 @@ def _render_copyset(s: dict) -> str:
   </div>"""
 
 
+def _wrap_lines(text: str, chars_per_line: float = 44.0) -> int:
+    """Pretendard 8.8pt 기준 줄 수 추정(한글 1.0, 영문·숫자·공백 0.55 폭으로 보수 계산)."""
+    total = 0
+    for raw in str(text or "").replace("\r\n", "\n").split("\n"):
+        if not raw:
+            total += 1
+            continue
+        width = 0.0
+        for ch in raw:
+            width += 0.55 if ord(ch) < 128 else 1.0
+        total += max(1, int((width + chars_per_line - 0.01) // chars_per_line))
+    return max(1, total)
+
+
+def _est_copyset_mm(s: dict) -> float:
+    """compact-copy 기준 세트 1개의 높이(mm)를 보수적으로 추정한다."""
+    lines = _wrap_lines(s.get("body") or "", chars_per_line=44.0)
+    where_mm = 6.5 if s.get("where") else 0.0
+    # 머리(8) + 카드 안쪽/테두리(6.5) + 줄당 5.15mm + 하단 여백(3.2)
+    return 8.0 + 6.5 + lines * 5.15 + where_mm + 3.2
+
+
+def _split_long_set(s: dict, max_mm: float) -> list[dict]:
+    """세트 하나가 한 쪽(max_mm)을 넘으면 빈 줄(문단)·줄 단위로 자연스럽게 나눈다."""
+    if _est_copyset_mm(s) <= max_mm:
+        return [s]
+    body = str(s.get("body") or "").replace("\r\n", "\n").strip()
+    blocks = [b for b in body.split("\n\n") if b.strip()]
+    if len(blocks) <= 1:
+        blocks = body.split("\n")
+        sep = "\n"
+    else:
+        sep = "\n\n"
+    chunks: list[str] = []
+    cur: list[str] = []
+    for blk in blocks:
+        cand = sep.join(cur + [blk]) if cur else blk
+        probe = {"body": cand, "where": ""}
+        if cur and _est_copyset_mm(probe) > max_mm:
+            chunks.append(sep.join(cur))
+            cur = [blk]
+        else:
+            cur.append(blk)
+    if cur:
+        chunks.append(sep.join(cur))
+    if len(chunks) <= 1:
+        return [s]
+    out: list[dict] = []
+    n = len(chunks)
+    for i, ch in enumerate(chunks, 1):
+        out.append({
+            "label": s["label"],
+            "title": f'{s["title"]} ({i}/{n})',
+            "body": ch,
+            "where": s.get("where") if i == n else "",
+        })
+    return out
+
+
 def page_copy(d):
     c = d["copy"]
     call = f'<div class="notebox" style="margin-bottom:3.4mm;">{rich(c["call_guide"])}</div>' if c["call_guide"] else ""
@@ -980,49 +1039,115 @@ def page_copy(d):
         pre = ('<div class="card" style="padding:4mm 5mm;"><div style="font-size:9.4pt;font-weight:700;margin-bottom:1.8mm;color:#3D4756;">붙여넣기 전에 한 번만 확인해 주세요</div>'
                '<ul class="plain" style="font-size:8.8pt;color:#4A5462;">' +
                "".join(f"<li>{rich(x)}</li>" for x in c["precheck"]) + "</ul></div>")
-    total_len = sum(len(s.get("body") or "") for s in c["sets"])
-    long_sets = [s for s in c["sets"] if len(s.get("body") or "") > 260]
-    short_sets = [s for s in c["sets"] if len(s.get("body") or "") <= 260]
-    if total_len > 450 and long_sets:
-        ordered = short_sets + long_sets
-        renumbered = [dict(s, label=f"세트 {i + 1}") for i, s in enumerate(ordered)]
-        n_short = len(short_sets)
-        p1_sets = "".join(_render_copyset(s) for s in renumbered[:n_short])
-        p2_sets = "".join(_render_copyset(s) for s in renumbered[n_short:])
-        p1 = f"""
-<div class="page compact-copy">
-  {_runhead(d, 6)}
-  <div class="sechead"><span class="secnum">5</span><h2>복붙 수정 문안 (1/2)</h2></div>
-  <p class="lead" style="margin-bottom:2.6mm;">{rich(c["lead"])}</p>
-  {p1_sets}
-  {call}
-  {pre}
-  <p style="margin-top:2.2mm;font-size:8.2pt;color:#8A94A3;">{rich(c["footnote"])}</p>
-  {_footer(d, 6)}
-</div>"""
-        p2 = f"""
-<div class="page compact-copy">
-  {_runhead(d, 7)}
-  <div class="sechead"><span class="secnum">5</span><h2>복붙 수정 문안 (2/2) · 상세설명</h2></div>
-  <p class="lead" style="margin-bottom:2.6mm;">아래 상세설명 전문을 스마트플레이스 업체소개(상세설명) 칸에 그대로 붙여넣으세요.</p>
-  {p2_sets}
-  {_footer(d, 7)}
-</div>"""
-        return [p1, p2]
+    foot_note = f'<p style="margin-top:2.2mm;font-size:8.2pt;color:#8A94A3;">{rich(c["footnote"])}</p>' if c.get("footnote") else ""
 
-    sets = "".join(_render_copyset(s) for s in c["sets"])
-    cls = "page compact-copy" if total_len > 500 else "page"
-    return f"""
+    extras_mm = 0.0
+    if c.get("call_guide"):
+        extras_mm += 7.0 + _wrap_lines(c["call_guide"], 50.0) * 4.7
+    if c.get("precheck"):
+        extras_mm += 12.0 + sum(_wrap_lines(x, 48.0) * 4.7 for x in c["precheck"])
+    if c.get("footnote"):
+        extras_mm += 6.0 + _wrap_lines(c["footnote"], 54.0) * 4.2
+
+    # A4 297mm - 패딩(16+13) - 푸터 안전 여백(14) = 254mm. 여유 24mm를 남겨 230mm 예산으로 분할.
+    BUDGET_MM = 230.0
+    HEAD_FIRST_MM = 22.0
+    HEAD_CONT_MM = 18.0
+
+    total_len = sum(len(s.get("body") or "") for s in c["sets"])
+    short_sets = [s for s in c["sets"] if len(s.get("body") or "") <= 260]
+    long_sets = [s for s in c["sets"] if len(s.get("body") or "") > 260]
+
+    # 기존 1쪽 구성이 여유 있게 들어가면 단일 페이지 유지
+    single_total = HEAD_FIRST_MM + sum(_est_copyset_mm(s) for s in c["sets"]) + extras_mm
+    if total_len <= 450 and single_total <= BUDGET_MM:
+        sets_html = "".join(_render_copyset(s) for s in c["sets"])
+        cls = "page compact-copy" if single_total > 205.0 else "page"
+        return f"""
 <div class="{cls}">
   {_runhead(d, 6)}
   <div class="sechead"><span class="secnum">5</span><h2>복붙 수정 문안</h2></div>
   <p class="lead" style="margin-bottom:2.6mm;">{rich(c["lead"])}</p>
-  {sets}
+  {sets_html}
   {call}
   {pre}
-  <p style="margin-top:2.2mm;font-size:8.2pt;color:#8A94A3;">{rich(c["footnote"])}</p>
+  {foot_note}
   {_footer(d, 6)}
 </div>"""
+
+    # 짧은 세트 → 긴 세트 순으로 번호를 세트 1~N으로 정렬하고, 한 쪽 예산을 넘지 않게 자동 분할
+    ordered = short_sets + long_sets
+    renumbered = [dict(s, label=f"세트 {i + 1}") for i, s in enumerate(ordered)]
+    expanded: list[dict] = []
+    for s in renumbered:
+        expanded.extend(_split_long_set(s, BUDGET_MM - HEAD_CONT_MM))
+
+    # 페이지 묶음 생성: 첫 쪽은 HEAD_FIRST_MM, 이후 쪽은 HEAD_CONT_MM
+    buckets: list[list[dict]] = []
+    cur: list[dict] = []
+    cur_used = HEAD_FIRST_MM
+    for s in expanded:
+        h = _est_copyset_mm(s)
+        if cur and cur_used + h > BUDGET_MM:
+            buckets.append(cur)
+            cur = [s]
+            cur_used = HEAD_CONT_MM + h
+        else:
+            cur.append(s)
+            cur_used += h
+    if cur:
+        buckets.append(cur)
+
+    # 안내 박스(call_guide·precheck·footnote)는 마지막 쪽에 여유가 있으면 붙이고, 없으면 별도 쪽으로 분리
+    extras_page_idx: int | None = None
+    extras_html = f"{call}{pre}{foot_note}".strip()
+    if extras_html:
+        if buckets:
+            first_used = HEAD_FIRST_MM + sum(_est_copyset_mm(s) for s in buckets[0])
+            last_used = (HEAD_FIRST_MM if len(buckets) == 1 else HEAD_CONT_MM) + sum(_est_copyset_mm(s) for s in buckets[-1])
+            if len(buckets) >= 2 and first_used + extras_mm <= BUDGET_MM and len(short_sets) > 0:
+                extras_page_idx = 0
+            elif last_used + extras_mm <= BUDGET_MM:
+                extras_page_idx = len(buckets) - 1
+            else:
+                buckets.append([])
+                extras_page_idx = len(buckets) - 1
+
+    total_p = len(buckets)
+    pages_out: list[str] = []
+    for idx, b in enumerate(buckets):
+        seq = idx + 1
+        extra_here = f"{call}{pre}{foot_note}" if extras_page_idx == idx else ""
+        if idx == 0:
+            title = f"복붙 수정 문안 (1/{total_p})"
+            lead = rich(c["lead"])
+        else:
+            titles = []
+            for item in b:
+                t = re.sub(r"\s*\(\d+/\d+\)\s*$", "", str(item.get("title") or "")).strip()
+                if t and t not in titles:
+                    titles.append(t)
+            if titles and len(titles) <= 2:
+                title = f"복붙 수정 문안 ({seq}/{total_p}) · " + " · ".join(titles)
+            else:
+                title = f"복붙 수정 문안 ({seq}/{total_p})"
+            if not b:
+                lead = "붙여넣기 전 확인 사항과 안내입니다."
+            elif any("상세" in (x.get("title") or "") for x in b) and len(b) == 1:
+                lead = "아래 상세설명 전문을 스마트플레이스 업체소개(상세설명) 칸에 그대로 붙여넣으세요."
+            else:
+                lead = "앞 쪽에 이어지는 수정 문안입니다. 각 칸에 그대로 복사해 붙여넣으세요."
+        sets_html = "".join(_render_copyset(s) for s in b)
+        pages_out.append(f"""
+<div class="page compact-copy">
+  {_runhead(d, 5 + seq)}
+  <div class="sechead"><span class="secnum">5</span><h2>{esc(title)}</h2></div>
+  <p class="lead" style="margin-bottom:2.6mm;">{lead}</p>
+  {sets_html}
+  {extra_here}
+  {_footer(d, 5 + seq)}
+</div>""")
+    return pages_out
 
 
 # ---------------------------------------------------------------- 7쪽 체크리스트
