@@ -123,20 +123,20 @@ function analyze(text){
   }else if(ann){announcementDone=true}
  }
  let manager="",place="",awaitUrl=false,rateLines=[],address='',demographic='';
- let events=[], records=[], recent=null,initial='',initialDay='',notes={},clients={},history=[],phone='',decision=null,excluded=null,kStart='',registeredOn='',kSent={};
+ let events=[], records=[], recent=null,initial='',initialDay='',initialTime='',notes={},clients={},history=[],phone='',decision=null,excluded=null,kStart='',registeredOn='',kSent={};
  function finish(){
  if(name){
  const key=JSON.stringify([name,id||name,manager]);
  const client=clients[key]||(clients[key]={name,id:id||name,manager,place,phone,history:[]});
  if(demographic)client.demographic=demographic;if(address)client.address=address;client.rateLines=[...new Set([...(client.rateLines||[]),...rateLines])];if(registeredOn)client.registeredOn=registeredOn;
  if(registeredOn||(!client.registeredOn&&kStart))client.kStart=registeredOn||kStart;client.kSent=Object.assign(client.kSent||{},kSent);if(decision!==null)client.decision=decision;if(excluded!==null)client.excluded=excluded;
- if(initial)history.push({order:initialDay,day:initialDay,text:initial,sourceLine:initialLine,initial:true});
+ if(initial){const order=initialTime?`${initialDay} ${initialTime}`:initialDay;history.push({order,day:initialDay,time:initialTime,text:initial,sourceLine:initialLine,initial:true});}
  client.history.push(...history);client.history.sort((a,b)=>b.order.localeCompare(a.order));
  }
  rateLines=[];address='';demographic='';history=[];phone='';decision=null;excluded=null;kStart='';registeredOn='';kSent={};
- const note=recent|| (initial?{day:initialDay,text:initial}:null);
+ const note=recent|| (initial?{day:initialDay,time:initialTime,text:initial}:null);
  if(name&&note)notes[JSON.stringify([name,id||name,manager])]=note;
- recent=null;initial='';initialDay='';
+ recent=null;initial='';initialDay='';initialTime='';
  if(name&&events.length)records.push({name,id:id||name,manager,place,events});events=[];
 
   if(name&&announced){
@@ -177,15 +177,16 @@ function analyze(text){
   }
   const firstNote=line.match(/^\*?\s*통화내용\s*[:：]\s*(.+)/);
  if(firstNote){initialLine=sourceLine;initial=firstNote[1];continue}
- if(/^\*.*통화시간/.test(line)){if(dt){base=dt;initialDay=iso(dt)}continue}
+ if(/^\*.*통화시간/.test(line)){if(dt){base=dt;initialDay=iso(dt);const t=line.match(clock);if(t){let h=Number(t[2]);if(t[1])h=(h%12)+(t[1]==='오후'?12:0);initialTime=String(h).padStart(2,'0')+':'+String(t[3]||t[4]||0).padStart(2,'0');}else initialTime='';}continue}
   const logged=line.match(stamp);
   const calendarDay=logged?line.match(calendarCallDateMarker)?.[1]:undefined;
   if(calendarDay)line=line.replace(calendarCallDateMarker,'');
   const outcome=logged?line.slice(logged[0].length).trim():line;
   const outcomeDate=logged?dt:base;
   if(logged&&dt&&outcome){const t=logged[0].match(clock);let h=Number(t[2]);if(t[1])h=h%12+(t[1]==='오후'?12:0);
-   const order=iso(dt)+' '+String(h).padStart(2,'0')+':'+String(t[3]||0).padStart(2,'0');
-   history.push({sourceLine,order,day:iso(dt),text:outcome,...(calendarDay?{calendarDay}:{})});if(!recent||order>=recent.order)recent={order,day:iso(dt),text:outcome};
+   const hhmm=String(h).padStart(2,'0')+':'+String(t[3]||0).padStart(2,'0');
+   const order=iso(dt)+' '+hhmm;
+   history.push({sourceLine,order,day:iso(dt),time:hhmm,text:outcome,...(calendarDay?{calendarDay}:{})});if(!recent||order>=recent.order)recent={order,day:iso(dt),time:hhmm,text:outcome};
   }
   if(outcomeDate && (logged || /^(?:소통\s*완료|통화\s*완료|부재(?:중)?|전화\s*돌림)$/.test(outcome))){
    const markers=[...outcome.matchAll(/부재(?:중)?|전화(?:를)?\s*돌림|전화\s*안\s*받음|전화를\s*안\s*받음|소통\s*완료|통화\s*(?:완료|성공)|인폼\s*(?:풀\s*)?진행|상담\s*완료/g)].filter(m=>!/^\s*(?:시(?:\s|$)|예정|아님|아니|여부|하면|일\s*경우)/.test(outcome.slice(m.index+m[0].length)));

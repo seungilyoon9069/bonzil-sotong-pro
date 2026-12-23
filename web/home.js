@@ -776,7 +776,12 @@
     const recentHist = (c.history || []).slice(0, 3);
     const fallbackNote = (data().notes[it.key] || {}).text || '';
     const memoHtml = recentHist.length
-      ? recentHist.map((h, idx) => `<div class="qmemo-line${idx === 0 ? ' latest' : ''}"><span>${esc((h.day || '').slice(5).replace('-', '.'))}</span>${esc(h.text)}</div>`).join('')
+      ? recentHist.map((h, idx) => {
+          const d = (h.day || '').slice(5).replace('-', '.');
+          const t = h.time || (h.order && h.order.length >= 16 ? h.order.slice(11, 16) : '');
+          const whenLabel = t ? `${d} ${t}` : d;
+          return `<div class="qmemo-line${idx === 0 ? ' latest' : ''}"><span>${esc(whenLabel)}</span>${esc(h.text)}</div>`;
+        }).join('')
       : (fallbackNote ? `<div class="qmemo-line latest">${esc(fallbackNote)}</div>` : '<span class="qmemo-empty">기록 없음</span>');
     const phone = App.mobile(c) || c.phone || '';
     const avatarCls = it.type === 'dec' ? 'dec' : (it.type === 'ann' ? '' : (r.kind === 'announcement' ? '' : 'cb'));
@@ -1039,10 +1044,10 @@
     const hist = (c.history || []).slice();
     $('#dwHistCount').textContent = `${hist.length}건`;
     $('#dwHistory').innerHTML = hist.length ? hist.map((h, i) => {
-      const stamp = h.order ? h.order.slice(11) : '';
+      const stamp = h.time || (h.order && h.order.length >= 16 ? h.order.slice(11, 16) : '');
       const day = h.day || '';
       return `<div class="hentry" data-i="${i}">
-        <div class="h-top"><b>${esc(day.slice(5).replace('-', '.'))}</b><span>${esc(stamp)}</span>${h.initial ? '<span>최초 상담</span>' : ''}</div>
+        <div class="h-top"><b>${esc(day.slice(5).replace('-', '.'))}</b>${stamp ? `<span class="h-time">${esc(stamp)}</span>` : ''}${h.initial ? '<span>최초 상담</span>' : ''}</div>
         <p>${esc(h.text)}</p>
         <div class="h-actions">
           <button type="button" data-h="edit">수정</button>
